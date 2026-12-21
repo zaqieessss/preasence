@@ -10,6 +10,7 @@ use App\Models\LeaveRequest;
 use App\Models\OfficeLocation;
 use App\Models\OvertimeRequest;
 use App\Models\WorkPolicy;
+use App\Services\AttendancePeriodService;
 use App\Services\ImageCompressionService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -32,8 +33,10 @@ class AttendanceController extends Controller
             ->whereDate('date', $today)
             ->first();
 
-        $monthStart = $today->copy()->startOfMonth();
-        $monthEnd = $today->copy()->endOfMonth();
+        $defaultPeriod = AttendancePeriodService::defaultPeriod($today);
+        $period = AttendancePeriodService::range($defaultPeriod['month'], $defaultPeriod['year']);
+        $monthStart = $period['start'];
+        $monthEnd = $period['end'];
         $monthAttendances = Attendance::where('user_id', $user->id)
             ->whereBetween('date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->get();
@@ -95,11 +98,13 @@ class AttendanceController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $month = (int) $request->get('month', now()->month);
-        $year = (int) $request->get('year', now()->year);
+        $defaultPeriod = AttendancePeriodService::defaultPeriod();
+        $month = max(1, min(12, (int) $request->get('month', $defaultPeriod['month'])));
+        $year = max(2020, min(2035, (int) $request->get('year', $defaultPeriod['year'])));
 
-        $start = Carbon::createFromDate($year, $month, 1)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
+        $period = AttendancePeriodService::range($month, $year);
+        $start = $period['start'];
+        $end = $period['end'];
 
         $attendances = Attendance::with(['officeLocation', 'overtimeRequest'])
             ->where('user_id', $user->id)

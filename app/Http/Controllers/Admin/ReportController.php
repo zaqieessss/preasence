@@ -8,6 +8,7 @@ use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\User;
+use App\Services\AttendancePeriodService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -21,12 +22,17 @@ class ReportController extends Controller
 {
     public function index(Request $request): View
     {
-        $month = max(1, min(12, (int) $request->get('month', now()->month)));
-        $year = max(2020, min(2035, (int) $request->get('year', now()->year)));
+        $resolved = $this->resolvePeriod($request);
+        $month = $resolved['month'];
+        $year = $resolved['year'];
         $role = $request->get('role');
         $search = trim((string) $request->get('search', ''));
+        $periodRange = $resolved['range_label'];
+        $startDate = $resolved['start']->toDateString();
+        $endDate = $resolved['end']->toDateString();
+        $isCustomRange = $resolved['is_custom'];
 
-        $fullSummary = $this->buildMonthlySummary($month, $year, $role, $search);
+        $fullSummary = $this->buildMonthlySummary($resolved['start'], $resolved['end'], $role, $search);
         $totals = $this->buildTotals($fullSummary);
 
         $perPage = 15;
@@ -48,20 +54,25 @@ class ReportController extends Controller
             'month',
             'year',
             'role',
-            'search'
+            'search',
+            'periodRange',
+            'startDate',
+            'endDate',
+            'isCustomRange'
         ));
     }
 
     public function printPreview(Request $request): View
     {
-        $month = max(1, min(12, (int) $request->get('month', now()->month)));
-        $year = max(2020, min(2035, (int) $request->get('year', now()->year)));
+        $resolved = $this->resolvePeriod($request);
+        $month = $resolved['month'];
+        $year = $resolved['year'];
         $role = $request->get('role');
         $search = trim((string) $request->get('search', ''));
 
-        $summary = $this->buildMonthlySummary($month, $year, $role, $search);
+        $summary = $this->buildMonthlySummary($resolved['start'], $resolved['end'], $role, $search);
         $totals = $this->buildTotals($summary);
-        $periodLabel = Carbon::createFromDate($year, $month, 1)->translatedFormat('F Y');
+        $periodLabel = $resolved['period_label'];
         $roleLabel = match ($role) {
             'pkl' => 'Siswa PKL',
             'magang' => 'Magang Hub',
@@ -84,6 +95,9 @@ class ReportController extends Controller
             'year' => $year,
             'role' => $role,
             'search' => $search,
+            'startDate' => $resolved['start']->toDateString(),
+            'endDate' => $resolved['end']->toDateString(),
+            'isCustomRange' => $resolved['is_custom'],
             'periodLabel' => $periodLabel,
             'roleLabel' => $roleLabel,
             'printedAt' => now()->translatedFormat('d F Y, H:i').' WIB',
@@ -93,13 +107,18 @@ class ReportController extends Controller
 
     public function show(Request $request, User $user): View
     {
-        $month = max(1, min(12, (int) $request->get('month', now()->month)));
-        $year = max(2020, min(2035, (int) $request->get('year', now()->year)));
+        $resolved = $this->resolvePeriod($request);
+        $month = $resolved['month'];
+        $year = $resolved['year'];
 
         $user->load('workPolicy');
 
-        $start = Carbon::createFromDate($year, $month, 1)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
+        $start = $resolved['start'];
+        $end = $resolved['end'];
+        $periodRange = $resolved['range_label'];
+        $startDate = $start->toDateString();
+        $endDate = $end->toDateString();
+        $isCustomRange = $resolved['is_custom'];
         $effectiveEnd = $end->isFuture() ? Carbon::today() : $end;
 
         $calendarOverrides = Holiday::whereBetween('date', [$start->toDateString(), $end->toDateString()])
@@ -160,7 +179,7 @@ class ReportController extends Controller
             ];
         }
 
-        $summaryRow = $this->buildMonthlySummary($month, $year, null, '')
+        $summaryRow = $this->buildMonthlySummary($start, $end, null, '')
             ->firstWhere('user.id', $user->id);
 
         return view('admin.reports.show', compact(
@@ -168,20 +187,25 @@ class ReportController extends Controller
             'month',
             'year',
             'dailyLogs',
-            'summaryRow'
+            'summaryRow',
+            'periodRange',
+            'startDate',
+            'endDate',
+            'isCustomRange'
         ));
     }
 
     public function exportPdf(Request $request): Response
     {
-        $month = max(1, min(12, (int) $request->get('month', now()->month)));
-        $year = max(2020, min(2035, (int) $request->get('year', now()->year)));
+        $resolved = $this->resolvePeriod($request);
+        $month = $resolved['month'];
+        $year = $resolved['year'];
         $role = $request->get('role');
         $search = trim((string) $request->get('search', ''));
 
-        $summary = $this->buildMonthlySummary($month, $year, $role, $search);
+        $summary = $this->buildMonthlySummary($resolved['start'], $resolved['end'], $role, $search);
         $totals = $this->buildTotals($summary);
-        $periodLabel = Carbon::createFromDate($year, $month, 1)->translatedFormat('F Y');
+        $periodLabel = $resolved['period_label'];
         $roleLabel = match ($role) {
             'pkl' => 'Siswa PKL',
             'magang' => 'Magang Hub',
@@ -194,7 +218,9 @@ class ReportController extends Controller
             ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath))
             : null;
 
-        $filename = sprintf('Preasence-Rekap-Kehadiran-%04d-%02d.pdf', $year, $month);
+        $filename = $resolved['is_custom']
+            ? sprintf('Preasence-Rekap-Kehadiran-%s-sd-%s.pdf', $resolved['start']->format('Ymd'), $resolved['end']->format('Ymd'))
+            : sprintf('Preasence-Rekap-Kehadiran-%04d-%02d.pdf', $year, $month);
 
         return Pdf::loadView('admin.reports.pdf', [
             'summary' => $summary,
@@ -211,10 +237,62 @@ class ReportController extends Controller
             ->stream($filename);
     }
 
-    private function buildMonthlySummary(int $month, int $year, ?string $role, string $search = ''): Collection
+    /**
+     * @return array{month: int, year: int, start: Carbon, end: Carbon, range_label: string, period_label: string, is_custom: bool}
+     */
+    private function resolvePeriod(Request $request): array
     {
-        $start = Carbon::createFromDate($year, $month, 1)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
+        $defaultPeriod = AttendancePeriodService::defaultPeriod();
+        $month = max(1, min(12, (int) $request->get('month', $defaultPeriod['month'])));
+        $year = max(2020, min(2035, (int) $request->get('year', $defaultPeriod['year'])));
+
+        $rawStart = trim((string) $request->get('start_date', ''));
+        $rawEnd = trim((string) $request->get('end_date', ''));
+
+        if ($rawStart !== '' || $rawEnd !== '') {
+            try {
+                $start = $rawStart !== ''
+                    ? Carbon::createFromFormat('Y-m-d', $rawStart)->startOfDay()
+                    : Carbon::createFromFormat('Y-m-d', $rawEnd)->startOfDay();
+                $end = $rawEnd !== ''
+                    ? Carbon::createFromFormat('Y-m-d', $rawEnd)->endOfDay()
+                    : Carbon::createFromFormat('Y-m-d', $rawStart)->endOfDay();
+
+                if ($start->gt($end)) {
+                    [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+                }
+
+                $rangeLabel = $start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y');
+
+                return [
+                    'month' => $month,
+                    'year' => $year,
+                    'start' => $start,
+                    'end' => $end,
+                    'range_label' => $rangeLabel,
+                    'period_label' => $rangeLabel,
+                    'is_custom' => true,
+                ];
+            } catch (\Throwable) {
+                // Fall back to default 26–25 cycle if invalid date format is passed
+            }
+        }
+
+        $period = AttendancePeriodService::range($month, $year);
+
+        return [
+            'month' => $month,
+            'year' => $year,
+            'start' => $period['start'],
+            'end' => $period['end'],
+            'range_label' => $period['range_label'],
+            'period_label' => $period['label'].' ('.$period['range_label'].')',
+            'is_custom' => false,
+        ];
+    }
+
+    private function buildMonthlySummary(Carbon $start, Carbon $end, ?string $role, string $search = ''): Collection
+    {
         $effectiveEnd = $end->isFuture() ? Carbon::today() : $end;
 
         $calendarOverrides = Holiday::whereBetween('date', [$start->toDateString(), $effectiveEnd->toDateString()])->get();

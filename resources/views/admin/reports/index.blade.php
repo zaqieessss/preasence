@@ -6,12 +6,12 @@
     <!-- Filter & Print Toolbar -->
     <div class="relative z-20 bg-white rounded-2xl border border-blue-100/80 p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3 text-xs">
         <form method="GET" action="{{ route('admin.reports.index') }}" data-realtime-filter class="flex flex-wrap items-center gap-2.5">
-            <select name="month" class="rounded-xl bg-slate-50 border border-slate-200/70 px-3.5 py-2 font-medium text-slate-700">
-                @for ($m = 1; $m <= 12; $m++)
-                    <option value="{{ $m }}" @selected($month === $m)>{{ \Carbon\Carbon::create()->month($m)->translatedFormat('F') }}</option>
-                @endfor
-            </select>
-            <input type="number" name="year" value="{{ $year }}" class="w-22 rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2 font-medium text-slate-700">
+            <div class="flex items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-1">
+                <span class="text-[11px] font-semibold text-slate-400">Dari</span>
+                <input type="date" name="start_date" value="{{ $startDate }}" class="bg-transparent py-1 font-medium text-slate-700 focus:outline-none">
+                <span class="text-[11px] font-semibold text-slate-400">s/d</span>
+                <input type="date" name="end_date" value="{{ $endDate }}" class="bg-transparent py-1 font-medium text-slate-700 focus:outline-none">
+            </div>
             <select name="role" class="rounded-xl bg-slate-50 border border-slate-200/70 px-3.5 py-2 font-medium text-slate-700">
                 <option value="">Semua Role</option>
                 <option value="pkl" @selected($role === 'pkl')>PKL</option>
@@ -45,19 +45,28 @@
                 </svg>
             </button>
 
+            @php
+                $basePrintParams = array_filter([
+                    'month' => $month,
+                    'year' => $year,
+                    'search' => $search,
+                    'start_date' => $isCustomRange ? $startDate : null,
+                    'end_date' => $isCustomRange ? $endDate : null,
+                ], fn ($v) => $v !== null && $v !== '');
+            @endphp
             <div id="printMenu" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200/80 p-2 shadow-xl z-50">
                 <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Pilih Kategori Cetak</div>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'search' => $search]) }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-blue-50 hover:text-blue-800 transition">
+                <a href="{{ route('admin.reports.print', $basePrintParams) }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-blue-50 hover:text-blue-800 transition">
                     <span>Cetak Semua</span>
                     <span class="text-[10px] text-slate-400">Per Kelompok</span>
                 </a>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'role' => 'pkl', 'search' => $search]) }}" class="block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                <a href="{{ route('admin.reports.print', array_merge($basePrintParams, ['role' => 'pkl'])) }}" class="block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
                     Cetak Siswa PKL
                 </a>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'role' => 'magang', 'search' => $search]) }}" class="block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                <a href="{{ route('admin.reports.print', array_merge($basePrintParams, ['role' => 'magang'])) }}" class="block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
                     Cetak Magang Hub
                 </a>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'role' => 'freelancer', 'search' => $search]) }}" class="block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                <a href="{{ route('admin.reports.print', array_merge($basePrintParams, ['role' => 'freelancer'])) }}" class="block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
                     Cetak Freelancer
                 </a>
             </div>
@@ -77,7 +86,7 @@
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>Hari Kerja &amp; Peserta</span>
                 <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">
-                    {{ \Carbon\Carbon::createFromDate($year, $month, 1)->translatedFormat('M Y') }}
+                    {{ $periodRange }}
                 </span>
             </div>
             <div class="mt-2.5 flex items-baseline gap-2">
@@ -198,7 +207,7 @@
                         </td>
                         <td class="py-3.5 pl-3 pr-4 text-right">
                             <a
-                                href="{{ route('admin.reports.show', ['user' => $row['user'], 'month' => $month, 'year' => $year]) }}"
+                                href="{{ route('admin.reports.show', array_filter(['user' => $row['user'], 'month' => $month, 'year' => $year, 'start_date' => $isCustomRange ? $startDate : null, 'end_date' => $isCustomRange ? $endDate : null], fn ($v) => $v !== null)) }}"
                                 class="inline-flex items-center rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-[11px] font-semibold px-3 py-1.5 transition"
                             >
                                 Rincian

@@ -9,6 +9,7 @@ use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\OfficeLocation;
 use App\Models\WorkPolicy;
+use App\Services\AttendancePeriodService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -38,8 +39,10 @@ class DashboardController extends Controller
             ->count();
         $remainingGrace = max(0, $weeklyGraceQuota - $usedGraceThisWeek);
 
-        $monthStart = $today->copy()->startOfMonth();
-        $monthEnd = $today->copy()->endOfMonth();
+        $defaultPeriod = AttendancePeriodService::defaultPeriod($today);
+        $period = AttendancePeriodService::range($defaultPeriod['month'], $defaultPeriod['year']);
+        $monthStart = $period['start'];
+        $monthEnd = $period['end'];
         $monthAttendances = Attendance::where('user_id', $user->id)
             ->whereBetween('date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->get();

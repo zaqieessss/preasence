@@ -276,14 +276,23 @@
             <span class="toolbar-badge">{{ $pages->count() }} Lembar A4 Landscape</span>
             <span style="color: #cbd5e1;">Periode {{ $periodLabel }} &bull; {{ $roleLabel }}</span>
         </div>
+        @php
+            $basePrintQuery = array_filter([
+                'month' => $month,
+                'year' => $year,
+                'search' => $search,
+                'start_date' => ($isCustomRange ?? false) ? ($startDate ?? null) : null,
+                'end_date' => ($isCustomRange ?? false) ? ($endDate ?? null) : null,
+            ], fn ($v) => $v !== null && $v !== '');
+        @endphp
         <div class="toolbar-actions">
             <div style="display: inline-flex; background: rgba(255,255,255,0.1); padding: 3px; border-radius: 10px; gap: 2px;">
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'search' => $search]) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ !$role ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Semua</a>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'role' => 'pkl', 'search' => $search]) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ $role === 'pkl' ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Siswa PKL</a>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'role' => 'magang', 'search' => $search]) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ $role === 'magang' ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Magang Hub</a>
-                <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'role' => 'freelancer', 'search' => $search]) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ $role === 'freelancer' ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Freelancer</a>
+                <a href="{{ route('admin.reports.print', $basePrintQuery) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ !$role ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Semua</a>
+                <a href="{{ route('admin.reports.print', array_merge($basePrintQuery, ['role' => 'pkl'])) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ $role === 'pkl' ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Siswa PKL</a>
+                <a href="{{ route('admin.reports.print', array_merge($basePrintQuery, ['role' => 'magang'])) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ $role === 'magang' ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Magang Hub</a>
+                <a href="{{ route('admin.reports.print', array_merge($basePrintQuery, ['role' => 'freelancer'])) }}" style="padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; {{ $role === 'freelancer' ? 'background: #ffffff; color: #0a1636;' : 'color: #cbd5e1;' }}">Freelancer</a>
             </div>
-            <a href="{{ route('admin.reports.index', ['month' => $month, 'year' => $year, 'role' => $role, 'search' => $search]) }}" class="btn-secondary">
+            <a href="{{ route('admin.reports.index', array_merge($basePrintQuery, $role ? ['role' => $role] : [])) }}" class="btn-secondary">
                 &larr; Kembali
             </a>
             <button type="button" onclick="window.print()" class="btn-primary">

@@ -16,7 +16,11 @@
                         {{ $user->role === 'magang' ? 'Magang Hub' : $user->role }}
                     </span>
                     <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
-                        {{ \Carbon\Carbon::createFromDate($year, $month, 1)->translatedFormat('F Y') }}
+                        @if ($isCustomRange ?? false)
+                            {{ $periodRange }}
+                        @else
+                            {{ \Carbon\Carbon::createFromDate($year, $month, 1)->translatedFormat('F Y') }} ({{ $periodRange }})
+                        @endif
                     </span>
                 </div>
                 <div class="text-xs text-slate-500 mt-1">
@@ -25,11 +29,19 @@
             </div>
         </div>
 
+        @php
+            $showBackParams = array_filter([
+                'month' => $month,
+                'year' => $year,
+                'start_date' => ($isCustomRange ?? false) ? ($startDate ?? null) : null,
+                'end_date' => ($isCustomRange ?? false) ? ($endDate ?? null) : null,
+            ], fn ($v) => $v !== null && $v !== '');
+        @endphp
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <a href="{{ route('admin.reports.index', ['month' => $month, 'year' => $year]) }}" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-4 py-2.5 transition">
+            <a href="{{ route('admin.reports.index', $showBackParams) }}" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-4 py-2.5 transition">
                 &larr; Kembali ke Rekap
             </a>
-            <a href="{{ route('admin.reports.print', ['month' => $month, 'year' => $year, 'search' => $user->email]) }}" class="rounded-xl bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold px-4 py-2.5 transition">
+            <a href="{{ route('admin.reports.print', array_merge($showBackParams, ['search' => $user->email])) }}" class="rounded-xl bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold px-4 py-2.5 transition">
                 Cetak PDF Peserta
             </a>
         </div>
