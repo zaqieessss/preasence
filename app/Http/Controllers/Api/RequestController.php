@@ -6,9 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\LeaveRequest;
+use App\Models\OvertimeRequest;
+use App\Models\User;
+use App\Services\OvertimeWorkflowService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class RequestController extends Controller
@@ -40,9 +44,36 @@ class RequestController extends Controller
                 'review_note' => $corr->review_note,
             ]);
 
+        $canOvertime = in_array($user->role, ['magang', 'freelancer'], true);
+        $overtimes = $canOvertime
+            ? OvertimeRequest::where('user_id', $user->id)
+                ->latest()
+                ->limit(30)
+                ->get()
+                ->map(fn (OvertimeRequest $ot) => [
+                    'id' => $ot->id,
+                    'date' => $ot->date?->toDateString(),
+                    'date_label' => $ot->date?->translatedFormat('d M Y'),
+                    'start_time' => $ot->check_in_at?->format('H:i') ?? ($ot->start_time ? substr((string) $ot->start_time, 0, 5) : null),
+                    'estimated_end_time' => $ot->end_time ? substr((string) $ot->end_time, 0, 5) : null,
+                    'end_time' => $ot->check_out_at?->format('H:i'),
+                    'overtime_minutes' => (int) $ot->overtime_minutes,
+                    'supervisor_name' => $ot->supervisor_name,
+                    'reason' => $ot->reason,
+                    'proof_url' => $ot->proof_attachment ? url(Storage::url($ot->proof_attachment)) : null,
+                    'has_proof' => (bool) $ot->proof_attachment,
+                    'proof_expired' => $ot->isProofExpired(),
+                    'proof_days_remaining' => $ot->proofDaysRemaining(),
+                    'status' => $ot->status,
+                    'review_note' => $ot->review_note,
+                ])
+            : collect();
+
         return response()->json([
+            'can_overtime' => $canOvertime,
             'leave_requests' => $leaveRequests,
             'corrections' => $corrections,
+            'overtime_requests' => $overtimes,
         ]);
     }
 
@@ -69,6 +100,21 @@ class RequestController extends Controller
             'end_time.required' => 'Jam selesai wajib diisi untuk izin setengah hari.',
             'end_time.after' => 'Jam selesai harus lebih akhir dari jam mulai.',
         ]);
+
+        $startDate = Carbon::parse($validated['start_date'])->toDateString();
+        $endDate = $isHalfDay ? $startDate : Carbon::parse($validated['end_date'])->toDateString();
+
+        $overlap = LeaveRequest::where('user_id', $request->user()->id)
+            ->where('status', '!=', 'rejected')
+            ->whereDate('start_date', '<=', $endDate)
+            ->whereDate('end_date', '>=', $startDate)
+            ->exists();
+
+        if ($overlap) {
+            return response()->json([
+                'message' => 'Anda sudah memiliki pengajuan izin/sakit yang mencakup tanggal tersebut.',
+            ], 422);
+        }
 
         $attachmentPath = $request->hasFile('attachment')
             ? $request->file('attachment')->store('leave-attachments', 'public')
@@ -135,24 +181,49 @@ class RequestController extends Controller
             ], 422);
         }
 
-        $date = Carbon::parse($validated['date']);
-        $attendance = Attendance::where('user_id', $request->user()->id)
-            ->whereDate('date', $date->toDateString())
-            ->first();
+        if (! empty($validated['requested_check_in']) && ! empty($validated['requested_check_out']) && $validated['requested_check_out'] <= $validated['requested_check_in']) {
+            return response()->json([
+                'message' => 'Jam pulang koreksi harus lebih akhir dari jam masuk.',
+            ], 422);
+        }
 
-        $corr = AttendanceCorrection::create([
-            'user_id' => $request->user()->id,
-            'attendance_id' => $attendance?->id,
-            'date' => $date->toDateString(),
-            'requested_check_in_at' => ! empty($validated['requested_check_in'])
-                ? $date->copy()->setTimeFromTimeString($validated['requested_check_in'])
-                : null,
-            'requested_check_out_at' => ! empty($validated['requested_check_out'])
-                ? $date->copy()->setTimeFromTimeString($validated['requested_check_out'])
-                : null,
-            'reason' => $validated['reason'],
-            'status' => 'pending',
-        ]);
+        $date = Carbon::parse($validated['date']);
+        $corr = DB::transaction(function () use ($request, $validated, $date): ?AttendanceCorrection {
+            User::whereKey($request->user()->id)->lockForUpdate()->first();
+
+            $duplicate = AttendanceCorrection::where('user_id', $request->user()->id)
+                ->whereDate('date', $date->toDateString())
+                ->where('status', '!=', 'rejected')
+                ->exists();
+
+            if ($duplicate) {
+                return null;
+            }
+
+            $attendance = Attendance::where('user_id', $request->user()->id)
+                ->whereDate('date', $date->toDateString())
+                ->first();
+
+            return AttendanceCorrection::create([
+                'user_id' => $request->user()->id,
+                'attendance_id' => $attendance?->id,
+                'date' => $date->toDateString(),
+                'requested_check_in_at' => ! empty($validated['requested_check_in'])
+                    ? $date->copy()->setTimeFromTimeString($validated['requested_check_in'])
+                    : null,
+                'requested_check_out_at' => ! empty($validated['requested_check_out'])
+                    ? $date->copy()->setTimeFromTimeString($validated['requested_check_out'])
+                    : null,
+                'reason' => $validated['reason'],
+                'status' => 'pending',
+            ]);
+        });
+
+        if (! $corr) {
+            return response()->json([
+                'message' => 'Anda sudah memiliki pengajuan koreksi absen untuk tanggal tersebut.',
+            ], 422);
+        }
 
         return response()->json([
             'message' => 'Pengajuan koreksi absen berhasil dikirim dan menunggu persetujuan Admin.',
@@ -162,6 +233,80 @@ class RequestController extends Controller
                 'status' => $corr->status,
             ],
         ], 201);
+    }
+
+    public function storeOvertime(Request $request, OvertimeWorkflowService $overtimeService): JsonResponse
+    {
+        $user = $request->user();
+        if (! $overtimeService->isEligible($user)) {
+            return response()->json(['message' => 'Pengajuan lembur hanya tersedia untuk Magang Hub dan Freelancer.'], 422);
+        }
+
+        $validated = $request->validate([
+            'date' => ['required', 'date'],
+            'supervisor_name' => ['required', 'string', 'max:120'],
+            'reason' => ['required', 'string', 'max:1000'],
+            'end_time' => ['required', 'date_format:H:i'],
+            'proof_attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
+        ]);
+
+        $dateStr = Carbon::parse($validated['date'])->toDateString();
+        $exists = OvertimeRequest::where('user_id', $user->id)
+            ->whereDate('date', $dateStr)
+            ->where('status', '!=', 'rejected')
+            ->exists();
+
+        if ($exists) {
+            return response()->json(['message' => 'Anda sudah memiliki pengajuan lembur pada tanggal tersebut.'], 422);
+        }
+
+        $attendance = Attendance::where('user_id', $user->id)->whereDate('date', $dateStr)->first();
+        $proofPath = $overtimeService->storeProofAttachment($request, 'proof_attachment');
+
+        $overtime = OvertimeRequest::create([
+            'user_id' => $user->id,
+            'attendance_id' => $attendance?->id,
+            'date' => $dateStr,
+            'start_time' => null,
+            'end_time' => $validated['end_time'].':00',
+            'overtime_minutes' => 0,
+            'reason' => $validated['reason'],
+            'supervisor_name' => $validated['supervisor_name'],
+            'proof_attachment' => $proofPath,
+            'proof_deadline_at' => now()->addDays(3)->endOfDay(),
+            'status' => 'pending',
+        ]);
+
+        return response()->json([
+            'message' => 'Pengajuan lembur berhasil dikirim.',
+            'overtime_id' => $overtime->id,
+        ], 201);
+    }
+
+    public function uploadOvertimeProof(Request $request, OvertimeRequest $overtimeRequest, OvertimeWorkflowService $overtimeService): JsonResponse
+    {
+        abort_if($overtimeRequest->user_id !== $request->user()->id, 403);
+
+        if ($overtimeRequest->status === 'rejected') {
+            return response()->json(['message' => 'Pengajuan lembur yang ditolak tidak dapat diunggah buktinya.'], 422);
+        }
+
+        if ($overtimeRequest->isProofExpired()) {
+            return response()->json(['message' => 'Batas waktu upload bukti lembur (3 hari) sudah terlewati.'], 422);
+        }
+
+        $request->validate([
+            'proof_attachment' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
+        ]);
+
+        if ($overtimeRequest->proof_attachment) {
+            Storage::disk('public')->delete($overtimeRequest->proof_attachment);
+        }
+
+        $path = $overtimeService->storeProofAttachment($request, 'proof_attachment');
+        $overtimeRequest->update(['proof_attachment' => $path]);
+
+        return response()->json(['message' => 'Bukti chat WA atasan berhasil diunggah.']);
     }
 
     private function formatLeave(LeaveRequest $leave): array

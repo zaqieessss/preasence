@@ -278,7 +278,7 @@
     </div>
 
     <!-- Global Modern Confirmation Modal -->
-    <div id="globalConfirmModal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+    <div id="globalConfirmModal" class="hidden fixed inset-0 bg-slate-900/45 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl border border-slate-200/80 max-w-sm w-full p-6 shadow-2xl text-center">
             <div id="globalConfirmIconWrap" class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto mb-4">
                 <svg id="globalConfirmIcon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -408,6 +408,29 @@
             });
         });
 
+        // Prevent accidental double-submit on non-GET forms
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!form || (form.method || 'GET').toUpperCase() === 'GET') return;
+            if (form.dataset.confirmTitle && form.dataset.confirmed !== 'true') return;
+            if (form.dataset.submitting === 'true') {
+                e.preventDefault();
+                return;
+            }
+            form.dataset.submitting = 'true';
+            form.querySelectorAll('button[type="submit"]').forEach((btn) => {
+                btn.disabled = true;
+                btn.classList.add('opacity-70');
+            });
+            setTimeout(() => {
+                delete form.dataset.submitting;
+                form.querySelectorAll('button[type="submit"]').forEach((btn) => {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-70');
+                });
+            }, 5000);
+        });
+
         // Live WIB Clock updater
         setInterval(() => {
             const el = document.getElementById('liveClockTime');
@@ -425,7 +448,90 @@
                 });
             });
         });
+
+        @if (request()->routeIs('admin.dashboard', 'admin.attendances.index', 'admin.approvals.index', 'admin.reports.index'))
+        // Smart Real-Time Auto-Sync (Polls lightweight fingerprint every 10s, updates without interrupting forms/modals)
+        (function () {
+            const syncUrl = @json(route('admin.live-sync'));
+            let currentVersion = null;
+            let pendingUpdate = false;
+            let syncing = false;
+
+            function isAdminBusy() {
+                const modalOpen = ['globalConfirmModal', 'editAttendanceTimesModal', 'calendarModal', 'deleteUserModal']
+                    .some((id) => {
+                        const el = document.getElementById(id);
+                        return el && !el.classList.contains('hidden');
+                    });
+                if (modalOpen) return true;
+
+                const activeTag = document.activeElement?.tagName;
+                if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return true;
+                if (document.querySelector('.bulk-item-checkbox:checked')) return true;
+                return false;
+            }
+
+            async function applySeamlessUpdate() {
+                if (isAdminBusy()) {
+                    pendingUpdate = true;
+                    return;
+                }
+                pendingUpdate = false;
+                try {
+                    if (document.getElementById('disciplineChart')) {
+                        window.location.reload();
+                        return;
+                    }
+                    const res = await fetch(window.location.href, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin',
+                    });
+                    if (!res.ok) return;
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextMain = doc.querySelector('main');
+                    const curMain = document.querySelector('main');
+                    if (nextMain && curMain) {
+                        curMain.innerHTML = nextMain.innerHTML;
+                    }
+                } catch (_) {}
+            }
+
+            async function checkSync() {
+                if (syncing || document.visibilityState !== 'visible') return;
+                syncing = true;
+                try {
+                    const res = await fetch(syncUrl, { credentials: 'same-origin' });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (!data?.version) return;
+                    if (currentVersion === null) {
+                        currentVersion = data.version;
+                        return;
+                    }
+                    if (data.version !== currentVersion) {
+                        currentVersion = data.version;
+                        await applySeamlessUpdate();
+                    } else if (pendingUpdate && !isAdminBusy()) {
+                        await applySeamlessUpdate();
+                    }
+                } catch (_) {
+                } finally {
+                    syncing = false;
+                }
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                checkSync();
+                setInterval(checkSync, 10000);
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') checkSync();
+            });
+        })();
+        @endif
     </script>
+    @stack('modals')
     @stack('scripts')
 </body>
 </html>

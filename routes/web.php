@@ -47,8 +47,10 @@ Route::prefix('admin')
     ->middleware(['auth', 'active', 'admin'])
     ->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/live-sync', [DashboardController::class, 'liveSync'])->name('live-sync');
         Route::get('/attendances', [AttendanceController::class, 'index'])->name('attendances.index');
         Route::get('/attendances/{attendance}', [AttendanceController::class, 'show'])->name('attendances.show');
+        Route::patch('/attendances/{attendance}/times', [AttendanceController::class, 'updateTimes'])->name('attendances.update-times');
 
         Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
         Route::post('/approvals/bulk', [ApprovalController::class, 'bulkReview'])->name('approvals.bulk');
@@ -56,6 +58,7 @@ Route::prefix('admin')
         Route::post('/approvals/leaves/{leaveRequest}', [ApprovalController::class, 'reviewLeave'])->name('approvals.leaves.review');
         Route::post('/approvals/corrections/{correction}', [ApprovalController::class, 'reviewCorrection'])->name('approvals.corrections.review');
         Route::post('/approvals/overtime/{overtimeRequest}', [ApprovalController::class, 'reviewOvertime'])->name('approvals.overtime.review');
+        Route::patch('/overtimes/{overtimeRequest}/times', [ApprovalController::class, 'updateOvertimeTimes'])->name('overtimes.update-times');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
@@ -91,14 +94,19 @@ Route::prefix('app')
     ->middleware(['auth', 'active', 'worker'])
     ->group(function () {
         Route::get('/dashboard', [WorkerDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/live-sync', [WorkerDashboardController::class, 'liveSync'])->name('live-sync');
         Route::get('/attendances', [WorkerAttendanceController::class, 'index'])->name('attendances.index');
         Route::post('/attendances/check-in', [WorkerAttendanceController::class, 'checkIn'])->name('attendances.check-in');
         Route::post('/attendances/check-out', [WorkerAttendanceController::class, 'checkOut'])->name('attendances.check-out');
+        Route::post('/overtimes/start', [WorkerAttendanceController::class, 'startOvertime'])->name('overtimes.start');
+        Route::post('/overtimes/{overtimeRequest}/finish', [WorkerAttendanceController::class, 'finishOvertime'])->name('overtimes.finish');
 
         Route::get('/requests', [WorkerRequestController::class, 'index'])->name('requests.index');
         Route::post('/requests/leaves', [WorkerRequestController::class, 'storeLeave'])->name('requests.leaves.store');
         Route::post('/requests/leaves/{leaveRequest}/attachment', [WorkerRequestController::class, 'uploadLeaveAttachment'])->name('requests.leaves.attachment');
         Route::post('/requests/corrections', [WorkerRequestController::class, 'storeCorrection'])->name('requests.corrections.store');
+        Route::post('/requests/overtimes', [WorkerRequestController::class, 'storeOvertime'])->name('requests.overtimes.store');
+        Route::post('/requests/overtimes/{overtimeRequest}/proof', [WorkerRequestController::class, 'uploadOvertimeProof'])->name('requests.overtimes.proof');
 
         Route::get('/profile', [WorkerProfileController::class, 'show'])->name('profile.show');
         Route::put('/profile', [WorkerProfileController::class, 'update'])->name('profile.update');

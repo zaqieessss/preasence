@@ -34,33 +34,70 @@
     <div class="w-full max-w-[430px] min-h-screen bg-[#f4f6fa] relative shadow-[0_0_50px_rgba(15,23,42,0.09)] flex flex-col overflow-x-hidden">
         <!-- Main Scrollable Content -->
         <main class="flex-1 pb-28">
-            @if (session('success') || session('status') || $errors->any())
-                <div class="px-4 pt-3 space-y-2 relative z-30">
-                    @if (session('success'))
-                        <div class="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-800 font-medium flex items-start gap-2 shadow-xs">
-                            <svg class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            <span>{{ session('success') }}</span>
-                        </div>
-                    @endif
-
-                    @if (session('status'))
-                        <div class="rounded-2xl bg-blue-50 border border-blue-200 px-4 py-3 text-xs text-blue-800 font-medium shadow-xs">
-                            {{ session('status') }}
-                        </div>
-                    @endif
-
-                    @if ($errors->any())
-                        <div class="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700 font-medium shadow-xs">
-                            {{ $errors->first() }}
-                        </div>
-                    @endif
-                </div>
-            @endif
-
             @yield('content')
         </main>
+
+        @if (session('success') || session('status') || $errors->any())
+            <!-- Floating Non-Intrusive Toast Notification (Zero Layout Shift) -->
+            <div id="workerToastContainer" class="fixed bottom-24 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[398px] z-[80] space-y-2 pointer-events-none">
+                @if (session('success'))
+                    <div data-worker-toast class="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-emerald-200/90 px-4 py-3.5 text-xs text-slate-800 shadow-[0_14px_34px_rgba(11,23,54,0.18)] flex items-start gap-3 transition-all duration-300">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                        <div class="flex-1 min-w-0 pt-0.5">
+                            <div class="font-bold text-emerald-700 text-[11px] uppercase tracking-wide">Berhasil</div>
+                            <div class="text-xs font-medium text-slate-700 mt-0.5 leading-relaxed">{{ session('success') }}</div>
+                        </div>
+                        <button type="button" onclick="dismissWorkerToast(this)" class="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer" aria-label="Tutup">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                @endif
+
+                @if (session('status'))
+                    <div data-worker-toast class="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-blue-200/90 px-4 py-3.5 text-xs text-slate-800 shadow-[0_14px_34px_rgba(11,23,54,0.18)] flex items-start gap-3 transition-all duration-300">
+                        <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                            </svg>
+                        </div>
+                        <div class="flex-1 min-w-0 pt-0.5">
+                            <div class="font-bold text-blue-700 text-[11px] uppercase tracking-wide">Info</div>
+                            <div class="text-xs font-medium text-slate-700 mt-0.5 leading-relaxed">{{ session('status') }}</div>
+                        </div>
+                        <button type="button" onclick="dismissWorkerToast(this)" class="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer" aria-label="Tutup">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                @endif
+
+                @if ($errors->any())
+                    <div data-worker-toast data-toast-error="1" class="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-rose-200/90 px-4 py-3.5 text-xs text-slate-800 shadow-[0_14px_34px_rgba(11,23,54,0.18)] flex items-start gap-3 transition-all duration-300">
+                        <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                            </svg>
+                        </div>
+                        <div class="flex-1 min-w-0 pt-0.5">
+                            <div class="font-bold text-rose-600 text-[11px] uppercase tracking-wide">Perhatian</div>
+                            <div class="text-xs font-medium text-slate-700 mt-0.5 leading-relaxed">{{ $errors->first() }}</div>
+                        </div>
+                        <button type="button" onclick="dismissWorkerToast(this)" class="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer" aria-label="Tutup">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                @endif
+            </div>
+        @endif
 
         <!-- Airy, Minimalist Floating iPhone-style Bottom Navbar (Matching Flutter APK) -->
         <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-44px)] max-w-[386px] z-40">
@@ -139,6 +176,123 @@
                 });
             });
         });
+
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!form || (form.method || 'GET').toUpperCase() === 'GET') return;
+            if (form.dataset.submitting === 'true') {
+                e.preventDefault();
+                return;
+            }
+            if (typeof form.checkValidity === 'function' && !form.checkValidity()) return;
+
+            form.dataset.submitting = 'true';
+            form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
+                btn.disabled = true;
+                btn.classList.add('opacity-70', 'cursor-wait');
+            });
+            setTimeout(() => {
+                delete form.dataset.submitting;
+                form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-70', 'cursor-wait');
+                });
+            }, 5000);
+        });
+
+        function dismissWorkerToast(btn) {
+            const card = btn.closest('[data-worker-toast]');
+            if (!card) return;
+            card.style.opacity = '0';
+            card.style.transform = 'translateY(10px)';
+            setTimeout(() => card.remove(), 260);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-worker-toast]').forEach((toast) => {
+                const delay = toast.dataset.toastError ? 6000 : 4200;
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(10px)';
+                    setTimeout(() => toast.remove(), 260);
+                }, delay);
+            });
+        });
+
+        @if (request()->routeIs('worker.dashboard', 'worker.attendances.index', 'worker.requests.index'))
+        // Smart Real-Time Auto-Sync for PWA / Worker Mobile
+        (function () {
+            const syncUrl = @json(route('worker.live-sync'));
+            let currentVersion = null;
+            let pendingUpdate = false;
+            let syncing = false;
+
+            function isWorkerBusy() {
+                const activeTag = document.activeElement?.tagName;
+                if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return true;
+                if (document.getElementById('checkInPhotoData')?.value) return true;
+                const hasFile = Array.from(document.querySelectorAll('input[type="file"]'))
+                    .some((inp) => inp.files && inp.files.length > 0);
+                return hasFile;
+            }
+
+            async function applyWorkerUpdate() {
+                if (isWorkerBusy()) {
+                    pendingUpdate = true;
+                    return;
+                }
+                pendingUpdate = false;
+                try {
+                    const res = await fetch(window.location.href, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin',
+                    });
+                    if (!res.ok) return;
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextMain = doc.querySelector('main');
+                    const curMain = document.querySelector('main');
+                    if (nextMain && curMain) {
+                        curMain.innerHTML = nextMain.innerHTML;
+                        if (typeof refreshGps === 'function') refreshGps();
+                        if (typeof initCamera === 'function' && document.getElementById('cameraVideo')) initCamera();
+                    }
+                } catch (_) {}
+            }
+
+            async function checkWorkerSync() {
+                if (syncing || document.visibilityState !== 'visible') return;
+                syncing = true;
+                try {
+                    const res = await fetch(syncUrl, { credentials: 'same-origin' });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (!data?.version) return;
+                    if (currentVersion === null) {
+                        currentVersion = data.version;
+                        return;
+                    }
+                    if (data.version !== currentVersion) {
+                        currentVersion = data.version;
+                        await applyWorkerUpdate();
+                    } else if (pendingUpdate && !isWorkerBusy()) {
+                        await applyWorkerUpdate();
+                    }
+                } catch (_) {
+                } finally {
+                    syncing = false;
+                }
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                checkWorkerSync();
+                setInterval(checkWorkerSync, 10000);
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') checkWorkerSync();
+            });
+        })();
+        @endif
     </script>
 </body>
 </html>

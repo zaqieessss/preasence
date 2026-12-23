@@ -288,6 +288,7 @@ class AdminDashboardTest extends TestCase
             'overtime_minutes' => 150,
             'reason' => 'Menyelesaikan integrasi laporan.',
             'check_out_at' => now()->setTime(19, 30),
+            'proof_attachment' => 'overtime-proofs/wa.jpg',
             'status' => 'pending',
         ]);
 
@@ -311,5 +312,122 @@ class AdminDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Jam Lembur')
             ->assertSee('2 jam 30 menit');
+    }
+
+    public function test_admin_can_edit_attendance_times_and_recalculate_metrics(): void
+    {
+        $policy = WorkPolicy::create([
+            'name' => 'Default',
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'grace_minutes' => 15,
+            'weekly_grace_quota' => 2,
+            'working_days' => [1, 2, 3, 4, 5],
+            'require_gps_radius' => false,
+            'require_logbook' => false,
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $worker = User::factory()->create([
+            'role' => 'magang',
+            'is_active' => true,
+            'work_policy_id' => $policy->id,
+        ]);
+
+        $attendance = Attendance::create([
+            'user_id' => $worker->id,
+            'date' => '2026-12-22',
+            'check_in_at' => '2026-12-22 08:30:00',
+            'check_out_at' => '2026-12-22 17:00:00',
+            'check_in_status' => 'late',
+            'late_minutes' => 30,
+            'approval_status' => 'approved',
+            'work_duration_minutes' => 510,
+        ]);
+
+        // Edit ONLY check-out time to 17:30
+        $this->actingAs($admin)
+            ->patch(route('admin.attendances.update-times', $attendance), [
+                'edit_field' => 'out',
+                'check_out_time' => '17:30',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $attendance->refresh();
+        $this->assertSame('08:30', $attendance->check_in_at->format('H:i'));
+        $this->assertSame('17:30', $attendance->check_out_at->format('H:i'));
+        $this->assertNull($attendance->check_in_edited_at);
+        $this->assertNotNull($attendance->check_out_edited_at);
+        $this->assertSame(540, (int) $attendance->work_duration_minutes);
+
+        $this->actingAs($admin)
+            ->get(route('admin.attendances.show', $attendance))
+            ->assertOk()
+            ->assertSee('Jam keluar telah diedit admin')
+            ->assertDontSee('Jam masuk telah diedit admin');
+
+        // Edit ONLY check-in time to 07:50
+        $this->actingAs($admin)
+            ->patch(route('admin.attendances.update-times', $attendance), [
+                'edit_field' => 'in',
+                'check_in_time' => '07:50',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $attendance->refresh();
+        $this->assertSame('07:50', $attendance->check_in_at->format('H:i'));
+        $this->assertSame('17:30', $attendance->check_out_at->format('H:i'));
+        $this->assertSame('on_time', $attendance->check_in_status);
+        $this->assertSame(0, (int) $attendance->late_minutes);
+        $this->assertSame(580, (int) $attendance->work_duration_minutes);
+        $this->assertNotNull($attendance->check_in_edited_at);
+
+        // Reject check-out earlier than check-in
+        $this->actingAs($admin)
+            ->patch(route('admin.attendances.update-times', $attendance), [
+                'edit_field' => 'out',
+                'check_out_time' => '07:00',
+            ])
+            ->assertSessionHasErrors('check_out_time');
+    }
+
+    public function test_admin_can_assign_specific_participants_to_workday_override(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-12-26 08:00:00')); // Saturday
+
+        $policy = WorkPolicy::create([
+            'name' => 'Default',
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'working_days' => [1, 2, 3, 4, 5],
+            'require_gps_radius' => false,
+            'require_logbook' => false,
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $workerA = User::factory()->create(['role' => 'magang', 'is_active' => true, 'work_policy_id' => $policy->id]);
+        $workerB = User::factory()->create(['role' => 'magang', 'is_active' => true, 'work_policy_id' => $policy->id]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.calendar.store'), [
+                'date' => '2026-12-26',
+                'type' => 'workday',
+                'name' => 'Masuk Proyek Khusus',
+                'target_scope' => 'selected',
+                'target_user_ids' => [$workerA->id],
+            ])
+            ->assertSessionHasNoErrors();
+
+        \Laravel\Sanctum\Sanctum::actingAs($workerA);
+        $this->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('is_working_day_today', true);
+
+        \Laravel\Sanctum\Sanctum::actingAs($workerB);
+        $this->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('is_working_day_today', false);
+
+        \Illuminate\Support\Carbon::setTestNow();
     }
 }

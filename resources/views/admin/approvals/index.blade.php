@@ -371,21 +371,85 @@
                                 </span>
                             </div>
 
-                            <div class="text-xs text-slate-500 mt-1.5">
-                                {{ $ot->date->translatedFormat('d M Y') }} &middot;
-                                Lembur: <span class="font-semibold text-slate-800">{{ substr($ot->start_time, 0, 5) }} &ndash; {{ substr($ot->end_time, 0, 5) }} WIB</span>
-                                @if ($ot->check_out_at)
-                                    &middot; Check-out aktual: {{ $ot->check_out_at->format('H:i') }} WIB
+                            <div class="text-xs text-slate-500 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span>{{ $ot->date->translatedFormat('d M Y') }} &middot;</span>
+                                <span class="inline-flex items-center gap-1">
+                                    Mulai:
+                                    <strong class="font-mono text-slate-800">{{ $ot->check_in_at?->format('H:i') ?? ($ot->start_time ? substr($ot->start_time, 0, 5) : '-') }}</strong>
+                                    @if ($ot->start_time_edited_at)
+                                        <span title="Jam mulai lembur telah diedit admin ({{ $ot->start_time_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-100 text-amber-700 text-[9px] font-extrabold leading-none">!</span>
+                                    @endif
+                                    <button
+                                        type="button"
+                                        title="Edit Jam Mulai Lembur"
+                                        onclick="openEditTimesModal({
+                                            action: '{{ route('admin.overtimes.update-times', $ot) }}',
+                                            name: @js($ot->user->name.' (Lembur)'),
+                                            date: @js($ot->date->translatedFormat('d M Y')),
+                                            checkIn: '{{ $ot->check_in_at?->format('H:i') ?? ($ot->start_time ? substr($ot->start_time, 0, 5) : '') }}',
+                                            checkOut: '{{ $ot->check_out_at?->format('H:i') ?? '' }}',
+                                            focusField: 'in'
+                                        })"
+                                        class="w-4 h-4 rounded text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                                    >
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                        </svg>
+                                    </button>
+                                </span>
+                                <span>&rarr;</span>
+                                <span class="inline-flex items-center gap-1">
+                                    Selesai:
+                                    <strong class="font-mono text-slate-800">{{ $ot->check_out_at?->format('H:i') ?? 'Belum selesai' }}</strong>
+                                    @if ($ot->end_time_edited_at)
+                                        <span title="Jam selesai lembur telah diedit admin ({{ $ot->end_time_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-100 text-amber-700 text-[9px] font-extrabold leading-none">!</span>
+                                    @endif
+                                    <button
+                                        type="button"
+                                        title="Edit Jam Selesai Lembur"
+                                        onclick="openEditTimesModal({
+                                            action: '{{ route('admin.overtimes.update-times', $ot) }}',
+                                            name: @js($ot->user->name.' (Lembur)'),
+                                            date: @js($ot->date->translatedFormat('d M Y')),
+                                            checkIn: '{{ $ot->check_in_at?->format('H:i') ?? ($ot->start_time ? substr($ot->start_time, 0, 5) : '') }}',
+                                            checkOut: '{{ $ot->check_out_at?->format('H:i') ?? '' }}',
+                                            focusField: 'out'
+                                        })"
+                                        class="w-4 h-4 rounded text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                                    >
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                        </svg>
+                                    </button>
+                                </span>
+                                @if ($ot->end_time)
+                                    <span class="text-slate-400">(Estimasi: {{ substr($ot->end_time, 0, 5) }} WIB)</span>
                                 @endif
                             </div>
 
                             <p class="text-xs text-slate-700 mt-1.5">{{ $ot->reason }}</p>
 
-                            @if ($ot->check_out_lat)
-                                <div class="text-[11px] text-slate-400 mt-1">
-                                    GPS Check-out Lembur: {{ number_format($ot->check_out_lat, 5) }}, {{ number_format($ot->check_out_lng, 5) }}
-                                </div>
-                            @endif
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] mt-1.5">
+                                @if ($ot->check_in_photo)
+                                    <a href="{{ asset('storage/'.$ot->check_in_photo) }}" target="_blank" class="font-semibold text-blue-700 hover:underline">Foto Mulai</a>
+                                @endif
+                                @if ($ot->check_out_photo)
+                                    <a href="{{ asset('storage/'.$ot->check_out_photo) }}" target="_blank" class="font-semibold text-blue-700 hover:underline">Foto Selesai</a>
+                                @endif
+                                @if ($ot->proof_attachment)
+                                    <a href="{{ asset('storage/'.$ot->proof_attachment) }}" target="_blank" class="font-semibold text-emerald-700 hover:underline">Bukti Chat WA</a>
+                                @elseif ($ot->isProofExpired())
+                                    <span class="font-semibold text-rose-600">Bukti WA belum diunggah (lewat 3 hari)</span>
+                                @else
+                                    <span class="font-semibold text-amber-600">Menunggu Bukti WA (sisa {{ $ot->proofDaysRemaining() ?? 3 }} hr)</span>
+                                @endif
+                                @if ($ot->check_in_lat)
+                                    <span class="text-slate-400">GPS Mulai: {{ number_format($ot->check_in_lat, 5) }}, {{ number_format($ot->check_in_lng, 5) }}</span>
+                                @endif
+                                @if ($ot->check_out_lat)
+                                    <span class="text-slate-400">GPS Selesai: {{ number_format($ot->check_out_lat, 5) }}, {{ number_format($ot->check_out_lng, 5) }}</span>
+                                @endif
+                            </div>
                         </div>
                     </div>
 
@@ -397,18 +461,27 @@
                         @endif
 
                         @if ($ot->status === 'pending')
-                            <form method="POST" action="{{ route('admin.approvals.overtime.review', $ot) }}">
-                                @csrf
-                                <input type="hidden" name="decision" value="approved">
+                            @if ($ot->proof_attachment)
+                                <form method="POST" action="{{ route('admin.approvals.overtime.review', $ot) }}">
+                                    @csrf
+                                    <input type="hidden" name="decision" value="approved">
+                                    <button
+                                        type="submit"
+                                        data-confirm-title="Approve Lembur?"
+                                        data-confirm-message="Setujui lembur {{ $ot->user->name }} ({{ intdiv($ot->overtime_minutes, 60) }} jam {{ $ot->overtime_minutes % 60 }} menit)? Jam lembur akan masuk ke rekap bulanan."
+                                        data-confirm-label="Ya, Approve"
+                                        data-confirm-tone="primary"
+                                        class="rounded-full bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold px-5 py-2.5 shadow-sm transition cursor-pointer"
+                                    >Approve</button>
+                                </form>
+                            @else
                                 <button
-                                    type="submit"
-                                    data-confirm-title="Approve Lembur?"
-                                    data-confirm-message="Setujui lembur {{ $ot->user->name }} ({{ intdiv($ot->overtime_minutes, 60) }} jam {{ $ot->overtime_minutes % 60 }} menit)? Jam lembur akan masuk ke rekap bulanan."
-                                    data-confirm-label="Ya, Approve"
-                                    data-confirm-tone="primary"
-                                    class="rounded-full bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold px-5 py-2.5 shadow-sm transition cursor-pointer"
+                                    type="button"
+                                    disabled
+                                    title="Menunggu bukti chat WA atasan diunggah oleh peserta"
+                                    class="rounded-full bg-slate-200 text-slate-400 text-xs font-semibold px-5 py-2.5 cursor-not-allowed"
                                 >Approve</button>
-                            </form>
+                            @endif
                             <form method="POST" action="{{ route('admin.approvals.overtime.review', $ot) }}">
                                 @csrf
                                 <input type="hidden" name="decision" value="rejected">
@@ -434,6 +507,7 @@
             @endforelse
         </div>
     @endif
+    @include('admin.attendances._edit_times_modal')
 @endsection
 
 @push('scripts')

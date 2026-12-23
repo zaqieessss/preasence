@@ -19,12 +19,17 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/fcm-token', [AuthController::class, 'updateFcmToken']);
 
     Route::get('/dashboard', [AttendanceController::class, 'dashboard']);
+    Route::get('/live-sync', [AttendanceController::class, 'liveSync']);
     Route::get('/attendances', [AttendanceController::class, 'index']);
     Route::post('/attendances/check-in', [AttendanceController::class, 'checkIn']);
     Route::post('/attendances/check-out', [AttendanceController::class, 'checkOut']);
+    Route::post('/overtimes/start', [AttendanceController::class, 'startOvertime']);
+    Route::post('/overtimes/{overtimeRequest}/finish', [AttendanceController::class, 'finishOvertime']);
 
     Route::get('/requests', [RequestController::class, 'index']);
     Route::post('/requests/leaves', [RequestController::class, 'storeLeave']);
     Route::post('/requests/leaves/{leaveRequest}/attachment', [RequestController::class, 'uploadLeaveAttachment']);
     Route::post('/requests/corrections', [RequestController::class, 'storeCorrection']);
+    Route::post('/requests/overtimes', [RequestController::class, 'storeOvertime']);
+    Route::post('/requests/overtimes/{overtimeRequest}/proof', [RequestController::class, 'uploadOvertimeProof']);
 });

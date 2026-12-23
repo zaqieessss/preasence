@@ -343,12 +343,12 @@
                                 <th style="width: 24%;">Nama Peserta</th>
                                 <th style="width: 11%;">Kategori</th>
                                 <th style="width: 9%;" class="text-center">Terlambat</th>
-                                <th style="width: 8%;" class="text-center">Hari Kerja</th>
                                 <th style="width: 14%;" class="text-center">Jam Kerja</th>
                                 <th style="width: 14%;" class="text-center">Jam Lembur</th>
                                 <th style="width: 5%;" class="text-center">Sakit</th>
                                 <th style="width: 5%;" class="text-center">Izin</th>
                                 <th style="width: 6%;" class="text-center">Alpa</th>
+                                <th style="width: 8%;" class="text-center">Hari Kerja</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -363,12 +363,12 @@
                                         <span class="role-tag">{{ $row['user']->role === 'magang' ? 'Magang Hub' : strtoupper($row['user']->role) }}</span>
                                     </td>
                                     <td class="text-center mono" style="color: #b45309;">{{ $row['late_minutes'] }} menit</td>
-                                    <td class="text-center mono" style="font-weight: 700; color: #1d4ed8;">{{ $row['present'] }} hr</td>
                                     <td class="text-center mono" style="font-weight: 700; white-space: nowrap;">{{ intdiv($row['work_minutes'], 60) }} jam {{ $row['work_minutes'] % 60 }} menit</td>
                                     <td class="text-center mono" style="font-weight: 700; color: #4338ca; white-space: nowrap;">{{ intdiv($row['overtime_minutes'], 60) }} jam {{ $row['overtime_minutes'] % 60 }} menit</td>
                                     <td class="text-center mono">{{ $row['sick_days'] }}</td>
                                     <td class="text-center mono">{{ $row['permit_days'] }}</td>
                                     <td class="text-center mono" style="font-weight: 700; color: #be123c;">{{ $row['alpha'] }}</td>
+                                    <td class="text-center mono" style="font-weight: 700; color: #1d4ed8;">{{ $row['present'] }} hr</td>
                                 </tr>
                             @empty
                                 <tr>

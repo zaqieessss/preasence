@@ -125,9 +125,51 @@
                         </td>
                         <td class="py-3 px-3 font-mono text-[11px] text-slate-700">
                             @if ($att)
-                                {{ $att->check_in_at?->format('H:i') ?? '-' }}
-                                &rarr;
-                                {{ $att->check_out_at?->format('H:i') ?? 'Belum pulang' }}
+                                <div class="inline-flex items-center gap-1">
+                                    <span>{{ $att->check_in_at?->format('H:i') ?? '-' }}</span>
+                                    @if ($att->check_in_edited_at)
+                                        <span title="Jam masuk telah diedit admin ({{ $att->check_in_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-100 text-amber-700 text-[9px] font-extrabold leading-none">!</span>
+                                    @endif
+                                    <button
+                                        type="button"
+                                        title="Edit Jam Masuk"
+                                        onclick="openEditTimesModal({
+                                            action: '{{ route('admin.attendances.update-times', $att) }}',
+                                            name: @js($user->name),
+                                            date: @js($log['date']->translatedFormat('d M Y')),
+                                            checkIn: '{{ $att->check_in_at?->format('H:i') ?? '' }}',
+                                            checkOut: '{{ $att->check_out_at?->format('H:i') ?? '' }}',
+                                            focusField: 'in'
+                                        })"
+                                        class="w-4 h-4 rounded text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                                    >
+                                        <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                        </svg>
+                                    </button>
+                                    <span class="text-slate-400">&rarr;</span>
+                                    <span>{{ $att->check_out_at?->format('H:i') ?? 'Belum pulang' }}</span>
+                                    @if ($att->check_out_edited_at)
+                                        <span title="Jam keluar telah diedit admin ({{ $att->check_out_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-100 text-amber-700 text-[9px] font-extrabold leading-none">!</span>
+                                    @endif
+                                    <button
+                                        type="button"
+                                        title="Edit Jam Keluar"
+                                        onclick="openEditTimesModal({
+                                            action: '{{ route('admin.attendances.update-times', $att) }}',
+                                            name: @js($user->name),
+                                            date: @js($log['date']->translatedFormat('d M Y')),
+                                            checkIn: '{{ $att->check_in_at?->format('H:i') ?? '' }}',
+                                            checkOut: '{{ $att->check_out_at?->format('H:i') ?? '' }}',
+                                            focusField: 'out'
+                                        })"
+                                        class="w-4 h-4 rounded text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                                    >
+                                        <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                        </svg>
+                                    </button>
+                                </div>
                             @else
                                 -
                             @endif
@@ -165,4 +207,5 @@
             </tbody>
         </table>
     </div>
+    @include('admin.attendances._edit_times_modal')
 @endsection

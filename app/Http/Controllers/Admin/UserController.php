@@ -29,8 +29,8 @@ class UserController extends Controller
             }))
             ->orderBy('role')
             ->orderBy('name')
-            ->limit(15)
-            ->get();
+            ->paginate(25)
+            ->withQueryString();
 
         $policies = WorkPolicy::orderBy('name')->get();
         $locations = OfficeLocation::where('is_active', true)->orderBy('name')->get();

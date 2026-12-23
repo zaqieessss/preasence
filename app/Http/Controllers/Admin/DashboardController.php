@@ -59,10 +59,11 @@ class DashboardController extends Controller
         $isWorkingDayToday = $isWorkdayOverride || (! $isHolidayToday && in_array($today->dayOfWeekIso, [1, 2, 3, 4, 5], true));
 
         $missingUsers = $isWorkingDayToday
-            ? $activeParticipants->filter(function (User $user) use ($checkedInUserIds, $onLeaveUserIds, $today, $isWorkdayOverride) {
+            ? $activeParticipants->filter(function (User $user) use ($checkedInUserIds, $onLeaveUserIds, $today, $todayCalendar) {
                 $workingDays = $user->workPolicy?->working_days ?? [1, 2, 3, 4, 5];
+                $userWorkdayOverride = $todayCalendar?->isWorkdayForUser($user) ?? false;
 
-                return ($isWorkdayOverride || in_array($today->dayOfWeekIso, $workingDays, true))
+                return ($userWorkdayOverride || in_array($today->dayOfWeekIso, $workingDays, true))
                     && ! $checkedInUserIds->contains($user->id)
                     && ! $onLeaveUserIds->contains($user->id);
             })->values()
@@ -140,5 +141,21 @@ class DashboardController extends Controller
             'pendingCorrectionsCount' => $pendingCorrectionsCount,
             'todayAttendances' => $todayAttendances->take(6),
         ]);
+    }
+
+    public function liveSync(): \Illuminate\Http\JsonResponse
+    {
+        $fingerprint = implode('|', [
+            Attendance::max('updated_at'),
+            Attendance::count(),
+            LeaveRequest::max('updated_at'),
+            LeaveRequest::count(),
+            AttendanceCorrection::max('updated_at'),
+            AttendanceCorrection::count(),
+            \App\Models\OvertimeRequest::max('updated_at'),
+            \App\Models\OvertimeRequest::count(),
+        ]);
+
+        return response()->json(['version' => sha1($fingerprint)]);
     }
 }

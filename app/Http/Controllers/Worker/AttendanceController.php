@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Worker;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Holiday;
+use App\Models\LeaveRequest;
 use App\Models\OfficeLocation;
 use App\Models\OvertimeRequest;
 use App\Models\WorkPolicy;
 use App\Services\AttendancePeriodService;
 use App\Services\ImageCompressionService;
+use App\Services\OvertimeWorkflowService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,9 +82,22 @@ class AttendanceController extends Controller
             ]);
         }
 
-        if ($calendarEntry?->type !== 'workday' && ! in_array($today->dayOfWeekIso, $workingDays, true)) {
+        if (! ($calendarEntry?->isWorkdayForUser($user) ?? false) && ! in_array($today->dayOfWeekIso, $workingDays, true)) {
             return back()->withErrors([
                 'attendance' => 'Hari ini adalah akhir pekan ('.$today->translatedFormat('l').'). Tidak wajib melakukan check-in.',
+            ]);
+        }
+
+        $approvedLeaveToday = LeaveRequest::where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->where('is_half_day', false)
+            ->whereDate('start_date', '<=', $today->toDateString())
+            ->whereDate('end_date', '>=', $today->toDateString())
+            ->exists();
+
+        if ($approvedLeaveToday) {
+            return back()->withErrors([
+                'attendance' => 'Anda sedang dalam masa izin/sakit yang disetujui hari ini. Tidak wajib melakukan check-in.',
             ]);
         }
 
@@ -110,7 +125,7 @@ class AttendanceController extends Controller
         }
 
         $now = now();
-        $startTime = $today->copy()->setTimeFromTimeString($policy?->start_time ?? '08:00:00');
+        $startTime = LeaveRequest::effectiveCheckInStartTime($user->id, $today, $policy?->start_time ?? '08:00:00');
         $onTimeCutoff = $startTime->copy()->addSeconds(59);
 
         if ($now->lte($onTimeCutoff)) {
@@ -297,6 +312,134 @@ class AttendanceController extends Controller
         }
 
         return back()->with('success', "Check-out berhasil pukul {$now->format('H:i')} WIB. Logbook tersimpan.");
+    }
+
+    public function startOvertime(Request $request, OvertimeWorkflowService $overtimeService): RedirectResponse
+    {
+        $user = $request->user();
+        $today = Carbon::today();
+        $todayAttendance = Attendance::where('user_id', $user->id)
+            ->whereDate('date', $today)
+            ->first();
+
+        if ($err = $overtimeService->canStartOvertimeOnDate($user, $today, $todayAttendance)) {
+            return back()->withErrors(['overtime' => $err]);
+        }
+
+        $planned = null;
+        if ($request->filled('overtime_request_id')) {
+            $planned = OvertimeRequest::where('id', (int) $request->input('overtime_request_id'))
+                ->where('user_id', $user->id)
+                ->whereDate('date', $today->toDateString())
+                ->where('status', '!=', 'rejected')
+                ->whereNull('check_in_at')
+                ->firstOrFail();
+        }
+
+        $rules = [
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'photo_data' => ['nullable', 'string'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ];
+
+        if (! $planned) {
+            $rules['supervisor_name'] = ['required', 'string', 'max:120'];
+            $rules['reason'] = ['required', 'string', 'max:1000'];
+            $rules['end_time'] = ['required', 'date_format:H:i'];
+            $rules['proof_attachment'] = ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'];
+        }
+
+        $validated = $request->validate($rules);
+
+        if ($gpsErr = $overtimeService->validateGpsRadius($user, (float) $validated['latitude'], (float) $validated['longitude'])) {
+            return back()->withErrors(['location' => $gpsErr]);
+        }
+
+        $photoPath = $overtimeService->storePhoto($request, 'photo', 'photo_data', 'overtime-photos', 'ot-in');
+        if (! $photoPath) {
+            return back()->withErrors(['photo_data' => 'Foto selfie mulai lembur wajib diambil langsung dari kamera.']);
+        }
+
+        $now = now();
+        if ($planned) {
+            $planned->update([
+                'attendance_id' => $todayAttendance?->id,
+                'start_time' => $now->format('H:i:s'),
+                'check_in_at' => $now,
+                'check_in_lat' => $validated['latitude'],
+                'check_in_lng' => $validated['longitude'],
+                'check_in_photo' => $photoPath,
+                'proof_deadline_at' => $planned->proof_deadline_at ?? $now->copy()->addDays(3)->endOfDay(),
+            ]);
+        } else {
+            $proofPath = $overtimeService->storeProofAttachment($request, 'proof_attachment');
+            OvertimeRequest::create([
+                'user_id' => $user->id,
+                'attendance_id' => $todayAttendance?->id,
+                'date' => $today->toDateString(),
+                'start_time' => $now->format('H:i:s'),
+                'end_time' => $validated['end_time'].':00',
+                'overtime_minutes' => 0,
+                'reason' => $validated['reason'],
+                'supervisor_name' => $validated['supervisor_name'],
+                'check_in_at' => $now,
+                'check_in_lat' => $validated['latitude'],
+                'check_in_lng' => $validated['longitude'],
+                'check_in_photo' => $photoPath,
+                'proof_attachment' => $proofPath,
+                'proof_deadline_at' => $now->copy()->addDays(3)->endOfDay(),
+                'status' => 'pending',
+            ]);
+        }
+
+        return back()->with('success', "Lembur dimulai pukul {$now->format('H:i')} WIB. Jangan lupa foto & GPS saat selesai lembur.");
+    }
+
+    public function finishOvertime(Request $request, OvertimeRequest $overtimeRequest, OvertimeWorkflowService $overtimeService): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($overtimeRequest->user_id !== $user->id, 403);
+
+        if (! $overtimeRequest->check_in_at) {
+            return back()->withErrors(['overtime' => 'Lembur belum dimulai dengan foto & GPS.']);
+        }
+
+        if ($overtimeRequest->check_out_at) {
+            return back()->withErrors(['overtime' => 'Lembur ini sudah diselesaikan sebelumnya.']);
+        }
+
+        $validated = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'photo_data' => ['nullable', 'string'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        if ($gpsErr = $overtimeService->validateGpsRadius($user, (float) $validated['latitude'], (float) $validated['longitude'])) {
+            return back()->withErrors(['location' => $gpsErr]);
+        }
+
+        $photoPath = $overtimeService->storePhoto($request, 'photo', 'photo_data', 'overtime-photos', 'ot-out');
+        if (! $photoPath) {
+            return back()->withErrors(['photo_data' => 'Foto selfie selesai lembur wajib diambil langsung dari kamera.']);
+        }
+
+        $now = now();
+        $actualMinutes = max(1, (int) $overtimeRequest->check_in_at->diffInMinutes($now));
+
+        $overtimeRequest->update([
+            'check_out_at' => $now,
+            'check_out_lat' => $validated['latitude'],
+            'check_out_lng' => $validated['longitude'],
+            'check_out_photo' => $photoPath,
+            'overtime_minutes' => $actualMinutes,
+        ]);
+
+        $hrs = intdiv($actualMinutes, 60);
+        $mins = $actualMinutes % 60;
+
+        return back()->with('success', "Selesai lembur pukul {$now->format('H:i')} WIB (durasi aktual {$hrs} jam {$mins} menit). Menunggu persetujuan Admin untuk masuk rekap.");
     }
 
     private function storeAttendancePhoto(?string $base64Data, string $prefix): ?string

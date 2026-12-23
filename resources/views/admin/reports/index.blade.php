@@ -154,12 +154,12 @@
                 <tr class="bg-blue-50/75 text-blue-950/70 font-bold uppercase tracking-wider text-[10px]">
                     <th class="py-3.5 pl-4 pr-3 rounded-l-xl">Peserta</th>
                     <th class="py-3.5 px-3 text-center">Terlambat</th>
-                    <th class="py-3.5 px-3 text-center">Hari Kerja</th>
                     <th class="py-3.5 px-3 text-center">Jam Kerja</th>
                     <th class="py-3.5 px-3 text-center">Jam Lembur</th>
                     <th class="py-3.5 px-3 text-center">Sakit</th>
                     <th class="py-3.5 px-3 text-center">Izin</th>
                     <th class="py-3.5 px-3 text-center">Alpa</th>
+                    <th class="py-3.5 px-3 text-center">Hari Kerja</th>
                     <th class="py-3.5 pl-3 pr-4 rounded-r-xl text-right">Rincian</th>
                 </tr>
             </thead>
@@ -183,11 +183,6 @@
                         <td class="py-3.5 px-3 text-center font-mono font-semibold {{ $row['late_minutes'] > 0 ? 'text-amber-600' : 'text-slate-400' }}">
                             {{ $row['late_minutes'] }} menit
                         </td>
-                        <td class="py-3.5 px-3 text-center">
-                            <span class="inline-flex items-center justify-center min-w-[28px] px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 font-mono font-bold">
-                                {{ $row['present'] }} hr
-                            </span>
-                        </td>
                         <td class="py-3.5 px-3 text-center font-mono font-bold text-slate-900 whitespace-nowrap">
                             {{ intdiv($row['work_minutes'], 60) }} jam {{ $row['work_minutes'] % 60 }} menit
                         </td>
@@ -203,6 +198,11 @@
                         <td class="py-3.5 px-3 text-center">
                             <span class="inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full font-mono font-bold {{ $row['alpha'] > 0 ? 'bg-rose-50 text-rose-600' : 'text-slate-400' }}">
                                 {{ $row['alpha'] }}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-3 text-center">
+                            <span class="inline-flex items-center justify-center min-w-[28px] px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 font-mono font-bold">
+                                {{ $row['present'] }} hr
                             </span>
                         </td>
                         <td class="py-3.5 pl-3 pr-4 text-right">

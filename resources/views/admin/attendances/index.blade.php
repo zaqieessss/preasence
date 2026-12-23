@@ -75,13 +75,54 @@
                             </span>
                         </td>
                         <td class="py-4 px-4 font-mono tabular-nums text-slate-800 whitespace-nowrap">
-                            <div class="font-bold text-slate-900">{{ $att->check_in_at?->format('H:i') ?? '-' }}</div>
-                            @if ($att->check_in_lat)
-                                <div class="text-[10px] text-slate-400">{{ number_format($att->check_in_lat, 4) }}, {{ number_format($att->check_in_lng, 4) }}</div>
-                            @endif
+                            <div class="inline-flex items-center gap-1.5">
+                                <span class="font-bold text-slate-900">{{ $att->check_in_at?->format('H:i') ?? '-' }}</span>
+                                @if ($att->check_in_edited_at)
+                                    <span title="Jam masuk telah diedit admin ({{ $att->check_in_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold leading-none">!</span>
+                                @endif
+                                <button
+                                    type="button"
+                                    title="Edit Jam Masuk"
+                                    onclick="openEditTimesModal({
+                                        action: '{{ route('admin.attendances.update-times', $att) }}',
+                                        name: @js($att->user->name),
+                                        date: @js($att->date->translatedFormat('d M Y')),
+                                        checkIn: '{{ $att->check_in_at?->format('H:i') ?? '' }}',
+                                        checkOut: '{{ $att->check_out_at?->format('H:i') ?? '' }}',
+                                        focusField: 'in'
+                                    })"
+                                    class="w-5 h-5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                                >
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                    </svg>
+                                </button>
+                            </div>
                         </td>
                         <td class="py-4 px-4 font-mono tabular-nums font-semibold text-slate-700 whitespace-nowrap">
-                            {{ $att->check_out_at?->format('H:i') ?? 'Belum Check-out' }}
+                            <div class="inline-flex items-center gap-1.5">
+                                <span>{{ $att->check_out_at?->format('H:i') ?? 'Belum Check-out' }}</span>
+                                @if ($att->check_out_edited_at)
+                                    <span title="Jam keluar telah diedit admin ({{ $att->check_out_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold leading-none">!</span>
+                                @endif
+                                <button
+                                    type="button"
+                                    title="Edit Jam Keluar"
+                                    onclick="openEditTimesModal({
+                                        action: '{{ route('admin.attendances.update-times', $att) }}',
+                                        name: @js($att->user->name),
+                                        date: @js($att->date->translatedFormat('d M Y')),
+                                        checkIn: '{{ $att->check_in_at?->format('H:i') ?? '' }}',
+                                        checkOut: '{{ $att->check_out_at?->format('H:i') ?? '' }}',
+                                        focusField: 'out'
+                                    })"
+                                    class="w-5 h-5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                                >
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                    </svg>
+                                </button>
+                            </div>
                         </td>
                         <td class="py-4 px-4 whitespace-nowrap">
                             @if ($att->check_in_status === 'late')
@@ -129,5 +170,9 @@
                 @endforelse
             </tbody>
         </table>
+
+        {{ $attendances->links('components.modern-pagination') }}
     </div>
+
+    @include('admin.attendances._edit_times_modal')
 @endsection

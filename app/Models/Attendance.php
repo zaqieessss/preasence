@@ -32,6 +32,9 @@ class Attendance extends Model
         'work_duration_minutes',
         'logbook_note',
         'is_corrected',
+        'times_edited_at',
+        'check_in_edited_at',
+        'check_out_edited_at',
     ];
 
     protected function casts(): array
@@ -49,6 +52,9 @@ class Attendance extends Model
             'work_duration_minutes' => 'integer',
             'used_grace_tolerance' => 'boolean',
             'is_corrected' => 'boolean',
+            'times_edited_at' => 'datetime',
+            'check_in_edited_at' => 'datetime',
+            'check_out_edited_at' => 'datetime',
         ];
     }
 

@@ -310,12 +310,12 @@
                 <th style="width: 24%;">Nama Peserta</th>
                 <th style="width: 11%;">Kategori</th>
                 <th style="width: 9%;" class="center">Terlambat</th>
-                <th style="width: 8%;" class="center">Hari Kerja</th>
                 <th style="width: 14%;" class="center">Jam Kerja</th>
                 <th style="width: 14%;" class="center">Jam Lembur</th>
                 <th style="width: 5%;" class="center">Sakit</th>
                 <th style="width: 5%;" class="center">Izin</th>
                 <th style="width: 6%;" class="center">Alpa</th>
+                <th style="width: 8%;" class="center">Hari Kerja</th>
             </tr>
         </thead>
         <tbody>
@@ -330,12 +330,12 @@
                         <span class="role-pill">{{ $row['user']->role === 'magang' ? 'Magang Hub' : strtoupper($row['user']->role) }}</span>
                     </td>
                     <td class="center text-amber">{{ $row['late_minutes'] }} menit</td>
-                    <td class="center text-blue" style="font-weight: bold;">{{ $row['present'] }} hr</td>
                     <td class="center" style="font-weight: bold;">{{ intdiv($row['work_minutes'], 60) }} jam {{ $row['work_minutes'] % 60 }} menit</td>
                     <td class="center" style="font-weight: bold; color: #4338ca;">{{ intdiv($row['overtime_minutes'], 60) }} jam {{ $row['overtime_minutes'] % 60 }} menit</td>
                     <td class="center">{{ $row['sick_days'] }}</td>
                     <td class="center">{{ $row['permit_days'] }}</td>
                     <td class="center text-rose">{{ $row['alpha'] }}</td>
+                    <td class="center text-blue" style="font-weight: bold;">{{ $row['present'] }} hr</td>
                 </tr>
             @empty
                 <tr>

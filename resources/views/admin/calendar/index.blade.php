@@ -91,7 +91,7 @@
 
                         <button
                             type="button"
-                            onclick='openCalendarModal(@json($cell["dateStr"]), @json($cell["date"]->translatedFormat("l, d F Y")), @json($targetActionType), @json($entry?->name ?? ""), @json($entry?->description ?? ""), {{ $entry?->id ?? "null" }})'
+                            onclick='openCalendarModal(@json($cell["dateStr"]), @json($cell["date"]->translatedFormat("l, d F Y")), @json($targetActionType), @json($entry?->name ?? ""), @json($entry?->description ?? ""), {{ $entry?->id ?? "null" }}, @json($entry?->target_user_ids ?? []))'
                             class="group min-h-[86px] rounded-2xl border p-2.5 text-left flex flex-col justify-between transition cursor-pointer {{ $cardClass }} {{ $todayRing }}"
                         >
                             <div class="flex items-center justify-between w-full">
@@ -157,6 +157,11 @@
                                     <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase mb-1 {{ $isWork ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-700' }}">
                                         {{ $isWork ? 'Hari Kerja Penyesuaian' : 'Hari Libur' }}
                                     </span>
+                                    @if ($isWork)
+                                        <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-semibold bg-white/90 text-blue-800 border border-blue-200/70 mb-1 ml-1">
+                                            {{ !empty($item->target_user_ids) ? 'Khusus '.count($item->target_user_ids).' peserta' : 'Semua peserta' }}
+                                        </span>
+                                    @endif
                                     <div class="text-xs font-bold text-slate-900">{{ $item->name }}</div>
                                     <div class="text-[11px] font-medium {{ $isWork ? 'text-blue-700' : 'text-rose-600' }} mt-0.5">
                                         {{ $item->date->translatedFormat('l, d F Y') }}
@@ -169,7 +174,7 @@
                                 <div class="flex items-center gap-1.5 shrink-0">
                                     <button
                                         type="button"
-                                        onclick='openCalendarModal(@json($item->date->toDateString()), @json($item->date->translatedFormat("l, d F Y")), @json($item->type), @json($item->name), @json($item->description ?? ""), {{ $item->id }})'
+                                        onclick='openCalendarModal(@json($item->date->toDateString()), @json($item->date->translatedFormat("l, d F Y")), @json($item->type), @json($item->name), @json($item->description ?? ""), {{ $item->id }}, @json($item->target_user_ids ?? []))'
                                         class="rounded-lg bg-white/90 hover:bg-white border border-slate-200/70 px-2.5 py-1 text-[10px] font-semibold text-slate-700 transition cursor-pointer"
                                     >
                                         Ubah
@@ -206,9 +211,10 @@
         </aside>
     </div>
 
+    @push('modals')
     <!-- Interactive Date Adjustment Modal -->
-    <div id="calendarModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
-        <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xl">
+    <div id="calendarModal" class="hidden fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
+        <div id="calendarModalCard" class="w-full max-w-md bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xl transition-all">
             <div class="flex items-start justify-between gap-3 mb-4">
                 <div>
                     <h3 class="text-base font-bold text-slate-900">Atur Status Tanggal</h3>
@@ -225,27 +231,96 @@
                 @csrf
                 <input type="hidden" name="type" id="modalTypeInput" value="holiday">
 
-                <div>
-                    <label class="block font-semibold text-slate-500 mb-1.5">Tanggal</label>
-                    <input type="date" name="date" id="modalDateInput" required class="w-full rounded-xl bg-slate-50 border border-slate-200/75 px-3.5 py-2.5 font-mono text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                <div id="calendarFormGrid" class="grid grid-cols-1 gap-4">
+                    <div id="calendarLeftCol" class="space-y-3.5">
+                        <div id="modalActionBanner" class="rounded-xl border p-3 bg-rose-50 border-rose-200 text-rose-800">
+                            <div id="modalActionTitle" class="font-bold text-xs">Jadikan Hari Libur</div>
+                            <div id="modalActionDesc" class="text-[11px] mt-0.5 opacity-90">Peserta tidak wajib melakukan check-in pada tanggal ini.</div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-500 mb-1">Tanggal</label>
+                                <input type="date" name="date" id="modalDateInput" readonly required class="w-full rounded-xl bg-slate-100 border border-slate-200/75 px-3 py-2 font-mono text-slate-500 cursor-not-allowed focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-500 mb-1">Judul / Nama Agenda</label>
+                                <input type="text" name="name" id="modalNameInput" required placeholder="Misal: Cuti Bersama / Masuk Penyesuaian" class="w-full rounded-xl bg-slate-50 border border-slate-200/75 px-3 py-2 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-semibold text-slate-500 mb-1">Keterangan (Opsional)</label>
+                            <textarea name="description" id="modalDescInput" rows="2" placeholder="Catatan tambahan untuk peserta atau admin..." class="w-full rounded-xl bg-slate-50 border border-slate-200/75 px-3.5 py-2 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Peserta yang Wajib Masuk (khusus Hari Kerja Penyesuaian — Kolom Kanan Mendatar) -->
+                    <div id="workdayTargetSection" class="hidden space-y-2.5 md:border-l md:border-slate-100 md:pl-5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="block font-semibold text-slate-700">Peserta yang Wajib Masuk</label>
+                            <span id="workdaySelectedCount" class="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">Semua peserta</span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="target_scope" value="all" checked onchange="syncWorkdayScope()" class="peer sr-only">
+                                <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center font-semibold text-slate-600 peer-checked:bg-[#0a1636] peer-checked:text-white peer-checked:border-[#0a1636] transition">
+                                    Semua Peserta
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="target_scope" value="selected" onchange="syncWorkdayScope()" class="peer sr-only">
+                                <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center font-semibold text-slate-600 peer-checked:bg-[#0a1636] peer-checked:text-white peer-checked:border-[#0a1636] transition">
+                                    Pilih Peserta Tertentu
+                                </div>
+                            </label>
+                        </div>
+
+                        <div id="workdayParticipantPicker" class="hidden space-y-2 rounded-xl bg-slate-50 border border-slate-200/80 p-3">
+                            <div class="flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    id="workdayParticipantSearch"
+                                    oninput="filterWorkdayParticipants(this.value)"
+                                    placeholder="Cari nama, role, atau divisi..."
+                                    class="flex-1 rounded-lg bg-white border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-blue-700"
+                                >
+                                <button type="button" onclick="toggleVisibleWorkdayParticipants(true)" class="text-[10px] font-semibold text-blue-700 hover:underline cursor-pointer shrink-0">Pilih</button>
+                                <button type="button" onclick="toggleVisibleWorkdayParticipants(false)" class="text-[10px] font-semibold text-slate-500 hover:text-rose-600 hover:underline cursor-pointer shrink-0">Reset</button>
+                            </div>
+
+                            <div id="workdayParticipantList" class="max-h-44 overflow-y-auto clean-scroll grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                                @foreach ($participants as $participant)
+                                    <label
+                                        data-participant-item
+                                        data-search="{{ strtolower($participant->name.' '.$participant->role.' '.($participant->institution_or_division ?? '')) }}"
+                                        class="flex items-center gap-2 rounded-lg bg-white px-2.5 py-1.5 border border-slate-100 hover:border-blue-200 cursor-pointer transition"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            name="target_user_ids[]"
+                                            value="{{ $participant->id }}"
+                                            onchange="updateWorkdaySelectedCount()"
+                                            class="w-3.5 h-3.5 rounded border-slate-300 text-[#0a1636] focus:ring-blue-700 shrink-0"
+                                        >
+                                        <div class="min-w-0 flex-1">
+                                            <div class="text-[11px] font-semibold text-slate-800 truncate">{{ $participant->name }}</div>
+                                            <div class="text-[9px] text-slate-400 uppercase truncate">
+                                                {{ $participant->role === 'magang' ? 'Magang Hub' : $participant->role }}
+                                                @if ($participant->institution_or_division)
+                                                    &middot; {{ $participant->institution_or_division }}
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <div id="modalActionBanner" class="rounded-xl border p-3.5 bg-rose-50 border-rose-200 text-rose-800">
-                    <div id="modalActionTitle" class="font-bold text-xs">Jadikan Hari Libur</div>
-                    <div id="modalActionDesc" class="text-[11px] mt-0.5 opacity-90">Peserta tidak wajib melakukan check-in pada tanggal ini.</div>
-                </div>
-
-                <div>
-                    <label class="block font-semibold text-slate-500 mb-1.5">Judul / Nama Agenda</label>
-                    <input type="text" name="name" id="modalNameInput" required placeholder="Misal: Cuti Bersama / Masuk Penyesuaian" class="w-full rounded-xl bg-slate-50 border border-slate-200/75 px-3.5 py-2.5 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
-                </div>
-
-                <div>
-                    <label class="block font-semibold text-slate-500 mb-1.5">Keterangan (Opsional)</label>
-                    <textarea name="description" id="modalDescInput" rows="2" placeholder="Catatan tambahan untuk peserta atau admin..." class="w-full rounded-xl bg-slate-50 border border-slate-200/75 px-3.5 py-2 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800"></textarea>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 pt-2">
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                     <button type="button" onclick="closeCalendarModal()" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-4 py-2.5 transition cursor-pointer">
                         Batal
                     </button>
@@ -271,11 +346,12 @@
             </form>
         </div>
     </div>
+    @endpush
 @endsection
 
 @push('scripts')
 <script>
-    function openCalendarModal(dateStr, dateLabel, targetType, name, description, entryId = null) {
+    function openCalendarModal(dateStr, dateLabel, targetType, name, description, entryId = null, targetUserIds = []) {
         document.getElementById('modalDateInput').value = dateStr;
         document.getElementById('modalDateLabel').textContent = dateLabel;
         document.getElementById('modalTypeInput').value = targetType;
@@ -285,23 +361,50 @@
         const descEl = document.getElementById('modalActionDesc');
         const submitBtn = document.getElementById('modalSubmitBtn');
         const nameInput = document.getElementById('modalNameInput');
+        const targetSection = document.getElementById('workdayTargetSection');
+        const modalCard = document.getElementById('calendarModalCard');
+        const formGrid = document.getElementById('calendarFormGrid');
+        const searchInput = document.getElementById('workdayParticipantSearch');
+
+        if (searchInput) {
+            searchInput.value = '';
+            filterWorkdayParticipants('');
+        }
+
+        const selectedSet = new Set((targetUserIds || []).map(Number));
+        document.querySelectorAll('input[name="target_user_ids[]"]').forEach((cb) => {
+            cb.checked = selectedSet.has(Number(cb.value));
+        });
+
+        const scopeValue = selectedSet.size > 0 ? 'selected' : 'all';
+        const scopeRadio = document.querySelector(`input[name="target_scope"][value="${scopeValue}"]`);
+        if (scopeRadio) scopeRadio.checked = true;
 
         if (targetType === 'workday') {
-            banner.className = 'rounded-xl border p-3.5 bg-blue-50 border-blue-200 text-blue-800';
+            modalCard?.classList.remove('max-w-md');
+            modalCard?.classList.add('max-w-4xl');
+            formGrid?.classList.add('md:grid-cols-2');
+            banner.className = 'rounded-xl border p-3 bg-blue-50 border-blue-200 text-blue-800';
             titleEl.textContent = 'Jadikan Hari Kerja (Masuk Penyesuaian)';
-            descEl.textContent = 'Peserta wajib check-in pada tanggal ini meskipun hari libur / akhir pekan.';
+            descEl.textContent = 'Pilih apakah semua peserta atau hanya peserta tertentu yang wajib masuk.';
             submitBtn.textContent = 'Jadikan Hari Kerja';
             nameInput.placeholder = 'Misal: Masuk Penyesuaian / Lembur Proyek';
-            nameInput.value = '';
-            document.getElementById('modalDescInput').value = '';
+            nameInput.value = name || '';
+            document.getElementById('modalDescInput').value = description || '';
+            targetSection?.classList.remove('hidden');
+            syncWorkdayScope();
         } else {
-            banner.className = 'rounded-xl border p-3.5 bg-rose-50 border-rose-200 text-rose-800';
+            modalCard?.classList.remove('max-w-4xl');
+            modalCard?.classList.add('max-w-md');
+            formGrid?.classList.remove('md:grid-cols-2');
+            banner.className = 'rounded-xl border p-3 bg-rose-50 border-rose-200 text-rose-800';
             titleEl.textContent = 'Jadikan Hari Libur';
             descEl.textContent = 'Peserta tidak wajib melakukan check-in pada tanggal ini.';
             submitBtn.textContent = 'Simpan Hari Libur';
             nameInput.placeholder = 'Misal: Cuti Bersama / Libur Perusahaan';
             nameInput.value = name || '';
             document.getElementById('modalDescInput').value = description || '';
+            targetSection?.classList.add('hidden');
         }
 
         const deleteForm = document.getElementById('modalDeleteForm');
@@ -314,6 +417,42 @@
         }
 
         document.getElementById('calendarModal').classList.remove('hidden');
+    }
+
+    function syncWorkdayScope() {
+        const selected = document.querySelector('input[name="target_scope"]:checked')?.value === 'selected';
+        document.getElementById('workdayParticipantPicker')?.classList.toggle('hidden', !selected);
+        updateWorkdaySelectedCount();
+    }
+
+    function updateWorkdaySelectedCount() {
+        const badge = document.getElementById('workdaySelectedCount');
+        if (!badge) return;
+        const scope = document.querySelector('input[name="target_scope"]:checked')?.value;
+        if (scope !== 'selected') {
+            badge.textContent = 'Semua peserta';
+            return;
+        }
+        const count = document.querySelectorAll('input[name="target_user_ids[]"]:checked').length;
+        badge.textContent = `${count} peserta dipilih`;
+    }
+
+    function filterWorkdayParticipants(query) {
+        const q = (query || '').trim().toLowerCase();
+        document.querySelectorAll('[data-participant-item]').forEach((item) => {
+            const hay = item.dataset.search || '';
+            item.classList.toggle('hidden', q !== '' && !hay.includes(q));
+        });
+    }
+
+    function toggleVisibleWorkdayParticipants(checked) {
+        document.querySelectorAll('[data-participant-item]').forEach((item) => {
+            if (!item.classList.contains('hidden')) {
+                const cb = item.querySelector('input[name="target_user_ids[]"]');
+                if (cb) cb.checked = checked;
+            }
+        });
+        updateWorkdaySelectedCount();
     }
 
     function closeCalendarModal() {

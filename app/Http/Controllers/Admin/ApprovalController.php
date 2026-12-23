@@ -24,27 +24,27 @@ class ApprovalController extends Controller
             ->when($status !== 'all', fn ($q) => $q->where('approval_status', $status))
             ->orderByDesc('date')
             ->orderByDesc('check_in_at')
-            ->limit(15)
-            ->get();
+            ->paginate(25, ['*'], 'checkins_page')
+            ->withQueryString();
 
         $leaveRequests = LeaveRequest::with(['user', 'reviewer'])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->latest()
-            ->limit(15)
-            ->get();
+            ->paginate(25, ['*'], 'leaves_page')
+            ->withQueryString();
 
         $corrections = AttendanceCorrection::with(['user', 'attendance', 'reviewer'])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->latest()
-            ->limit(15)
-            ->get();
+            ->paginate(25, ['*'], 'corrections_page')
+            ->withQueryString();
 
         $overtimeRequests = OvertimeRequest::with(['user', 'attendance', 'reviewer'])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->orderByDesc('date')
             ->latest()
-            ->limit(15)
-            ->get();
+            ->paginate(25, ['*'], 'overtimes_page')
+            ->withQueryString();
 
         $pendingCheckinsCount = Attendance::where('approval_status', 'pending')->count();
         $pendingLeavesCount = LeaveRequest::where('status', 'pending')->count();
@@ -108,6 +108,10 @@ class ApprovalController extends Controller
             'review_note' => $validated['review_note'] ?? null,
         ]);
 
+        if ($validated['decision'] === 'approved' && $leaveRequest->is_half_day) {
+            $this->recalculateAttendanceAfterHalfDayLeave($leaveRequest);
+        }
+
         return back()->with('success', 'Status pengajuan berhasil diperbarui.');
     }
 
@@ -149,6 +153,12 @@ class ApprovalController extends Controller
             'review_note' => ['nullable', 'string', 'max:500'],
         ]);
 
+        if ($validated['decision'] === 'approved' && ! $overtimeRequest->proof_attachment) {
+            return back()->withErrors([
+                'approval' => 'Pengajuan lembur belum dapat di-approve sebelum bukti chat WA atasan diunggah.',
+            ]);
+        }
+
         $overtimeRequest->update([
             'status' => $validated['decision'],
             'reviewed_by' => $request->user()->id,
@@ -157,6 +167,75 @@ class ApprovalController extends Controller
         ]);
 
         return back()->with('success', 'Status pengajuan lembur berhasil diperbarui.');
+    }
+
+    public function updateOvertimeTimes(Request $request, OvertimeRequest $overtimeRequest): RedirectResponse
+    {
+        $editField = $request->input('edit_field', 'both');
+        if (! in_array($editField, ['in', 'out', 'both'], true)) {
+            $editField = 'both';
+        }
+
+        $validated = $request->validate([
+            'edit_field' => ['nullable', 'in:in,out,both'],
+            'check_in_time' => [$editField === 'out' ? 'nullable' : 'required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'check_out_time' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+        ], [
+            'check_in_time.required' => 'Jam mulai lembur wajib diisi.',
+            'check_in_time.regex' => 'Format jam mulai harus HH:MM.',
+            'check_out_time.regex' => 'Format jam selesai harus HH:MM.',
+        ]);
+
+        $dateBase = $overtimeRequest->date->copy();
+        $newStart = $overtimeRequest->check_in_at?->copy()
+            ?? ($overtimeRequest->start_time ? $dateBase->copy()->setTimeFromTimeString($overtimeRequest->start_time) : null);
+
+        if ($editField !== 'out') {
+            $startStr = strlen($validated['check_in_time']) === 5
+                ? $validated['check_in_time'].':00'
+                : $validated['check_in_time'];
+            $newStart = $dateBase->copy()->setTimeFromTimeString($startStr);
+        }
+
+        $newEnd = $overtimeRequest->check_out_at?->copy();
+        if ($editField !== 'in') {
+            $rawEnd = trim((string) ($validated['check_out_time'] ?? ''));
+            if ($rawEnd !== '') {
+                $endStr = strlen($rawEnd) === 5 ? $rawEnd.':00' : $rawEnd;
+                $newEnd = $dateBase->copy()->setTimeFromTimeString($endStr);
+            } else {
+                $newEnd = null;
+            }
+        }
+
+        if ($newStart && $newEnd && $newEnd->lt($newStart)) {
+            return back()->withErrors([
+                'check_out_time' => 'Jam selesai lembur tidak boleh lebih awal dari jam mulai lembur.',
+            ]);
+        }
+
+        $overtimeMinutes = ($newStart && $newEnd)
+            ? max(0, (int) $newStart->diffInMinutes($newEnd))
+            : 0;
+
+        $now = now();
+        $payload = [
+            'start_time' => $newStart?->format('H:i:s'),
+            'check_in_at' => $newStart,
+            'check_out_at' => $newEnd,
+            'overtime_minutes' => $overtimeMinutes,
+        ];
+
+        if ($editField === 'in' || $editField === 'both') {
+            $payload['start_time_edited_at'] = $now;
+        }
+        if ($editField === 'out' || $editField === 'both') {
+            $payload['end_time_edited_at'] = $now;
+        }
+
+        $overtimeRequest->update($payload);
+
+        return back()->with('success', 'Jam lembur berhasil diperbarui dan durasi lembur telah dihitung ulang otomatis.');
     }
 
     public function bulkReview(Request $request): RedirectResponse
@@ -182,16 +261,25 @@ class ApprovalController extends Controller
                     'approved_at' => now(),
                 ]);
         } elseif ($validated['tab'] === 'leaves') {
-            $processed = LeaveRequest::whereIn('id', $ids)
+            $leaves = LeaveRequest::whereIn('id', $ids)
                 ->where('status', 'pending')
-                ->update([
+                ->get();
+
+            foreach ($leaves as $leave) {
+                $leave->update([
                     'status' => $decision,
                     'reviewed_by' => $reviewerId,
                     'reviewed_at' => now(),
                 ]);
+                if ($decision === 'approved' && $leave->is_half_day) {
+                    $this->recalculateAttendanceAfterHalfDayLeave($leave);
+                }
+                $processed++;
+            }
         } elseif ($validated['tab'] === 'overtime') {
             $processed = OvertimeRequest::whereIn('id', $ids)
                 ->where('status', 'pending')
+                ->when($decision === 'approved', fn ($q) => $q->whereNotNull('proof_attachment'))
                 ->update([
                     'status' => $decision,
                     'reviewed_by' => $reviewerId,
@@ -240,14 +328,34 @@ class ApprovalController extends Controller
 
             if ($correction->requested_check_in_at) {
                 $attendance->check_in_at = $correction->requested_check_in_at;
-                $attendance->check_in_status = $attendance->check_in_status ?? 'on_time';
+                $policy = $correction->user?->workPolicy ?? \App\Models\WorkPolicy::first();
+                $dateBase = $correction->date->copy();
+                $startTime = LeaveRequest::effectiveCheckInStartTime(
+                    $correction->user_id,
+                    $dateBase,
+                    $policy?->start_time ?? '08:00:00'
+                );
+                $onTimeCutoff = $startTime->copy()->addSeconds(59);
+                $checkInCarbon = Carbon::parse($correction->requested_check_in_at);
+
+                if ($checkInCarbon->lte($onTimeCutoff)) {
+                    $attendance->check_in_status = 'on_time';
+                    $attendance->late_minutes = 0;
+                } else {
+                    $attendance->check_in_status = 'late';
+                    $attendance->late_minutes = max(1, (int) $startTime->diffInMinutes($checkInCarbon));
+                }
+                $attendance->used_grace_tolerance = false;
             }
             if ($correction->requested_check_out_at) {
                 $attendance->check_out_at = $correction->requested_check_out_at;
             }
             if ($attendance->check_in_at && $attendance->check_out_at) {
-                $attendance->work_duration_minutes = (int) Carbon::parse($attendance->check_in_at)
-                    ->diffInMinutes(Carbon::parse($attendance->check_out_at));
+                $inAt = Carbon::parse($attendance->check_in_at);
+                $outAt = Carbon::parse($attendance->check_out_at);
+                $attendance->work_duration_minutes = $outAt->gte($inAt)
+                    ? (int) $inAt->diffInMinutes($outAt)
+                    : 0;
             }
 
             $attendance->approval_status = 'approved';
@@ -259,6 +367,42 @@ class ApprovalController extends Controller
             if (! $correction->attendance_id) {
                 $correction->update(['attendance_id' => $attendance->id]);
             }
+        }
+    }
+
+    private function recalculateAttendanceAfterHalfDayLeave(LeaveRequest $leave): void
+    {
+        $attendance = Attendance::with('user.workPolicy')
+            ->where('user_id', $leave->user_id)
+            ->whereDate('date', $leave->start_date->toDateString())
+            ->first();
+
+        if (! $attendance || ! $attendance->check_in_at) {
+            return;
+        }
+
+        $policy = $attendance->user?->workPolicy ?? \App\Models\WorkPolicy::first();
+        $dateBase = $attendance->date->copy();
+        $effectiveStart = LeaveRequest::effectiveCheckInStartTime(
+            $attendance->user_id,
+            $dateBase,
+            $policy?->start_time ?? '08:00:00'
+        );
+        $onTimeCutoff = $effectiveStart->copy()->addSeconds(59);
+        $checkInAt = Carbon::parse($attendance->check_in_at);
+
+        if ($checkInAt->lte($onTimeCutoff)) {
+            $attendance->update([
+                'check_in_status' => 'on_time',
+                'late_minutes' => 0,
+                'used_grace_tolerance' => false,
+            ]);
+        } else {
+            $attendance->update([
+                'check_in_status' => 'late',
+                'late_minutes' => max(1, (int) $effectiveStart->diffInMinutes($checkInAt)),
+                'used_grace_tolerance' => false,
+            ]);
         }
     }
 }

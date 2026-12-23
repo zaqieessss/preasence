@@ -108,7 +108,29 @@
                 <div class="space-y-3 text-xs">
                     <div class="flex items-center justify-between py-2 border-b border-slate-100">
                         <span class="text-slate-400">Jam Check-in (Server)</span>
-                        <span class="font-bold font-mono text-slate-900">{{ $attendance->check_in_at?->format('H:i:s') ?? '-' }} WIB</span>
+                        <div class="inline-flex items-center gap-1.5">
+                            <span class="font-bold font-mono text-slate-900">{{ $attendance->check_in_at?->format('H:i:s') ?? '-' }} WIB</span>
+                            @if ($attendance->check_in_edited_at)
+                                <span title="Jam masuk telah diedit admin ({{ $attendance->check_in_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold leading-none">!</span>
+                            @endif
+                            <button
+                                type="button"
+                                title="Edit Jam Masuk"
+                                onclick="openEditTimesModal({
+                                    action: '{{ route('admin.attendances.update-times', $attendance) }}',
+                                    name: @js($attendance->user->name),
+                                    date: @js($attendance->date->translatedFormat('d M Y')),
+                                    checkIn: '{{ $attendance->check_in_at?->format('H:i') ?? '' }}',
+                                    checkOut: '{{ $attendance->check_out_at?->format('H:i') ?? '' }}',
+                                    focusField: 'in'
+                                })"
+                                class="w-5 h-5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                            >
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     <div class="flex items-center justify-between py-2 border-b border-slate-100">
                         <span class="text-slate-400">Lokasi Kantor Target</span>
@@ -249,10 +271,32 @@
                         <h3 class="text-sm font-bold text-slate-900">Data Check-out &amp; Logbook Harian</h3>
                         <p class="text-xs text-slate-400 mt-0.5">Bukti foto pulang, durasi kerja, lokasi GPS, dan catatan pekerjaan</p>
                     </div>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-[11px] font-bold {{ $attendance->check_out_at ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700' }}">
-                        <span class="w-1.5 h-1.5 rounded-full {{ $attendance->check_out_at ? 'bg-emerald-500' : 'bg-blue-600' }}"></span>
-                        {{ $attendance->check_out_at ? 'Pulang '.$attendance->check_out_at->format('H:i:s').' WIB' : 'Belum Check-out' }}
-                    </span>
+                    <div class="inline-flex items-center gap-1.5">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-[11px] font-bold {{ $attendance->check_out_at ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700' }}">
+                            <span class="w-1.5 h-1.5 rounded-full {{ $attendance->check_out_at ? 'bg-emerald-500' : 'bg-blue-600' }}"></span>
+                            {{ $attendance->check_out_at ? 'Pulang '.$attendance->check_out_at->format('H:i:s').' WIB' : 'Belum Check-out' }}
+                            @if ($attendance->check_out_edited_at)
+                                <span title="Jam keluar telah diedit admin ({{ $attendance->check_out_edited_at->translatedFormat('d M Y, H:i') }} WIB)" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-200 text-amber-800 text-[9px] font-extrabold leading-none">!</span>
+                            @endif
+                        </span>
+                        <button
+                            type="button"
+                            title="Edit Jam Keluar"
+                            onclick="openEditTimesModal({
+                                action: '{{ route('admin.attendances.update-times', $attendance) }}',
+                                name: @js($attendance->user->name),
+                                date: @js($attendance->date->translatedFormat('d M Y')),
+                                checkIn: '{{ $attendance->check_in_at?->format('H:i') ?? '' }}',
+                                checkOut: '{{ $attendance->check_out_at?->format('H:i') ?? '' }}',
+                                focusField: 'out'
+                            })"
+                            class="w-6 h-6 rounded-lg text-slate-400 hover:text-blue-700 hover:bg-blue-50 inline-flex items-center justify-center transition cursor-pointer"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
@@ -359,6 +403,7 @@
             </div>
         </div>
     </section>
+    @include('admin.attendances._edit_times_modal')
 @endsection
 
 @push('scripts')

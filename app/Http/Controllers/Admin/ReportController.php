@@ -35,7 +35,7 @@ class ReportController extends Controller
         $fullSummary = $this->buildMonthlySummary($resolved['start'], $resolved['end'], $role, $search);
         $totals = $this->buildTotals($fullSummary);
 
-        $perPage = 15;
+        $perPage = 25;
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
         $summary = new LengthAwarePaginator(
             $fullSummary->forPage($currentPage, $perPage)->values(),
@@ -145,7 +145,7 @@ class ReportController extends Controller
             $att = $attendances->get($dateStr);
             $isWeekend = ! in_array($day->dayOfWeekIso, $workingDays, true);
             $isHoliday = $override?->type === 'holiday';
-            $isWorkdayOverride = $override?->type === 'workday';
+            $isWorkdayOverride = $override?->isWorkdayForUser($user) ?? false;
             $isScheduledWorkday = $isWorkdayOverride || (! $isHoliday && ! $isWeekend);
             $isPastOrToday = $day->lte($effectiveEnd);
 
@@ -299,9 +299,8 @@ class ReportController extends Controller
         $holidayDates = $calendarOverrides->where('type', 'holiday')
             ->map(fn ($h) => $h->date->toDateString())
             ->toArray();
-        $workdayOverrideDates = $calendarOverrides->where('type', 'workday')
-            ->map(fn ($h) => $h->date->toDateString())
-            ->toArray();
+        $workdayOverrides = $calendarOverrides->where('type', 'workday')
+            ->keyBy(fn ($h) => $h->date->toDateString());
 
         $users = User::with('workPolicy')
             ->whereIn('role', ['pkl', 'magang', 'freelancer'])
@@ -333,7 +332,7 @@ class ReportController extends Controller
             ->get()
             ->groupBy('user_id');
 
-        return $users->map(function (User $user) use ($start, $effectiveEnd, $holidayDates, $workdayOverrideDates, $attendances, $leaves, $overtimes) {
+        return $users->map(function (User $user) use ($start, $effectiveEnd, $holidayDates, $workdayOverrides, $attendances, $leaves, $overtimes) {
             $userAtt = $attendances->get($user->id, collect());
             $userLeaves = $leaves->get($user->id, collect());
             $userOvertimes = $overtimes->get($user->id, collect());
@@ -355,7 +354,7 @@ class ReportController extends Controller
                 foreach (CarbonPeriod::create($start, $effectiveEnd) as $day) {
                     $dateStr = $day->toDateString();
                     $isScheduledWorkday = in_array($day->dayOfWeekIso, $workingDays, true);
-                    $isOverrideWorkday = in_array($dateStr, $workdayOverrideDates, true);
+                    $isOverrideWorkday = $workdayOverrides->get($dateStr)?->isWorkdayForUser($user) ?? false;
 
                     if (in_array($dateStr, $holidayDates, true) || (! $isScheduledWorkday && ! $isOverrideWorkday)) {
                         continue;

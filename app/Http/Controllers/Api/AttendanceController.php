@@ -12,6 +12,7 @@ use App\Models\OvertimeRequest;
 use App\Models\WorkPolicy;
 use App\Services\AttendancePeriodService;
 use App\Services\ImageCompressionService;
+use App\Services\OvertimeWorkflowService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,12 +50,20 @@ class AttendanceController extends Controller
             'work_minutes' => (int) $monthAttendances->sum(fn (Attendance $a) => min((int) $a->work_duration_minutes, 540)),
         ];
 
+        $approvedLeaveToday = LeaveRequest::where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->where('is_half_day', false)
+            ->whereDate('start_date', '<=', $today->toDateString())
+            ->whereDate('end_date', '>=', $today->toDateString())
+            ->first();
+        $isOnLeaveToday = (bool) $approvedLeaveToday;
+
         $todayHoliday = Holiday::whereDate('date', $today)->first();
         $isHolidayToday = $todayHoliday?->type === 'holiday';
-        $isWorkdayOverride = $todayHoliday?->type === 'workday';
+        $isWorkdayOverride = $todayHoliday?->isWorkdayForUser($user) ?? false;
         $workingDays = $policy?->working_days ?? [1, 2, 3, 4, 5];
         $isWeekendToday = ! in_array($today->dayOfWeekIso, $workingDays, true);
-        $isWorkingDayToday = $isWorkdayOverride || (! $isHolidayToday && ! $isWeekendToday);
+        $isWorkingDayToday = ! $isOnLeaveToday && ($isWorkdayOverride || (! $isHolidayToday && ! $isWeekendToday));
 
         $recentAttendances = Attendance::with(['officeLocation', 'overtimeRequest'])
             ->where('user_id', $user->id)
@@ -86,13 +95,42 @@ class AttendanceController extends Controller
             'today_holiday_name' => $todayHoliday?->name,
             'is_weekend_today' => $isWeekendToday,
             'is_workday_override' => $isWorkdayOverride,
+            'is_on_leave_today' => $isOnLeaveToday,
+            'today_leave_type' => $approvedLeaveToday?->type,
             'is_working_day_today' => $isWorkingDayToday,
             'today_attendance' => $todayAttendance ? $this->formatAttendance($todayAttendance) : null,
+            'today_overtime' => ($canOvertime = in_array($user->role, ['magang', 'freelancer'], true))
+                ? (function () use ($user, $today) {
+                    $ot = OvertimeRequest::where('user_id', $user->id)
+                        ->whereDate('date', $today)
+                        ->where('status', '!=', 'rejected')
+                        ->latest()
+                        ->first();
+                    return $ot ? $this->formatOvertime($ot) : null;
+                })()
+                : null,
             'month_stats' => $monthStats,
             'recent_attendances' => $recentAttendances,
             'pending_leaves_count' => LeaveRequest::where('user_id', $user->id)->where('status', 'pending')->count(),
             'pending_corrections_count' => AttendanceCorrection::where('user_id', $user->id)->where('status', 'pending')->count(),
         ]);
+    }
+
+    public function liveSync(Request $request): JsonResponse
+    {
+        $uid = $request->user()->id;
+        $fingerprint = implode('|', [
+            Attendance::where('user_id', $uid)->max('updated_at'),
+            Attendance::where('user_id', $uid)->count(),
+            LeaveRequest::where('user_id', $uid)->max('updated_at'),
+            LeaveRequest::where('user_id', $uid)->count(),
+            AttendanceCorrection::where('user_id', $uid)->max('updated_at'),
+            AttendanceCorrection::where('user_id', $uid)->count(),
+            OvertimeRequest::where('user_id', $uid)->max('updated_at'),
+            OvertimeRequest::where('user_id', $uid)->count(),
+        ]);
+
+        return response()->json(['version' => sha1($fingerprint)]);
     }
 
     public function index(Request $request): JsonResponse
@@ -149,9 +187,22 @@ class AttendanceController extends Controller
             ], 422);
         }
 
-        if ($calendarEntry?->type !== 'workday' && ! in_array($today->dayOfWeekIso, $workingDays, true)) {
+        if (! ($calendarEntry?->isWorkdayForUser($user) ?? false) && ! in_array($today->dayOfWeekIso, $workingDays, true)) {
             return response()->json([
                 'message' => 'Hari ini adalah akhir pekan ('.$today->translatedFormat('l').'). Tidak wajib melakukan check-in.',
+            ], 422);
+        }
+
+        $approvedLeaveToday = LeaveRequest::where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->where('is_half_day', false)
+            ->whereDate('start_date', '<=', $today->toDateString())
+            ->whereDate('end_date', '>=', $today->toDateString())
+            ->exists();
+
+        if ($approvedLeaveToday) {
+            return response()->json([
+                'message' => 'Anda sedang dalam masa izin/sakit yang disetujui hari ini. Tidak wajib melakukan check-in.',
             ], 422);
         }
 
@@ -188,7 +239,7 @@ class AttendanceController extends Controller
         }
 
         $now = now();
-        $startTime = $today->copy()->setTimeFromTimeString($policy?->start_time ?? '08:00:00');
+        $startTime = LeaveRequest::effectiveCheckInStartTime($user->id, $today, $policy?->start_time ?? '08:00:00');
         $onTimeCutoff = $startTime->copy()->addSeconds(59);
 
         if ($now->lte($onTimeCutoff)) {
@@ -391,6 +442,160 @@ class AttendanceController extends Controller
             'message' => $message,
             'attendance' => $this->formatAttendance($attendance->fresh(['officeLocation', 'overtimeRequest'])),
         ]);
+    }
+
+    public function startOvertime(Request $request, OvertimeWorkflowService $overtimeService): JsonResponse
+    {
+        $user = $request->user();
+        $today = Carbon::today();
+        $todayAttendance = Attendance::where('user_id', $user->id)
+            ->whereDate('date', $today)
+            ->first();
+
+        if ($err = $overtimeService->canStartOvertimeOnDate($user, $today, $todayAttendance)) {
+            return response()->json(['message' => $err], 422);
+        }
+
+        $planned = null;
+        if ($request->filled('overtime_request_id')) {
+            $planned = OvertimeRequest::where('id', (int) $request->input('overtime_request_id'))
+                ->where('user_id', $user->id)
+                ->whereDate('date', $today->toDateString())
+                ->where('status', '!=', 'rejected')
+                ->whereNull('check_in_at')
+                ->first();
+
+            if (! $planned) {
+                return response()->json(['message' => 'Pengajuan lembur terencana tidak ditemukan.'], 404);
+            }
+        }
+
+        $rules = [
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'photo_data' => ['nullable', 'string'],
+        ];
+
+        if (! $planned) {
+            $rules['supervisor_name'] = ['required', 'string', 'max:120'];
+            $rules['reason'] = ['required', 'string', 'max:1000'];
+            $rules['end_time'] = ['required', 'date_format:H:i'];
+            $rules['proof_attachment'] = ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'];
+        }
+
+        $validated = $request->validate($rules);
+
+        if ($gpsErr = $overtimeService->validateGpsRadius($user, (float) $validated['latitude'], (float) $validated['longitude'])) {
+            return response()->json(['message' => $gpsErr], 422);
+        }
+
+        $photoPath = $overtimeService->storePhoto($request, 'photo', 'photo_data', 'overtime-photos', 'ot-in');
+        if (! $photoPath) {
+            return response()->json(['message' => 'Foto selfie mulai lembur wajib dilampirkan.'], 422);
+        }
+
+        $now = now();
+        if ($planned) {
+            $planned->update([
+                'attendance_id' => $todayAttendance?->id,
+                'start_time' => $now->format('H:i:s'),
+                'check_in_at' => $now,
+                'check_in_lat' => $validated['latitude'],
+                'check_in_lng' => $validated['longitude'],
+                'check_in_photo' => $photoPath,
+                'proof_deadline_at' => $planned->proof_deadline_at ?? $now->copy()->addDays(3)->endOfDay(),
+            ]);
+            $overtime = $planned->fresh();
+        } else {
+            $proofPath = $overtimeService->storeProofAttachment($request, 'proof_attachment');
+            $overtime = OvertimeRequest::create([
+                'user_id' => $user->id,
+                'attendance_id' => $todayAttendance?->id,
+                'date' => $today->toDateString(),
+                'start_time' => $now->format('H:i:s'),
+                'end_time' => $validated['end_time'].':00',
+                'overtime_minutes' => 0,
+                'reason' => $validated['reason'],
+                'supervisor_name' => $validated['supervisor_name'],
+                'check_in_at' => $now,
+                'check_in_lat' => $validated['latitude'],
+                'check_in_lng' => $validated['longitude'],
+                'check_in_photo' => $photoPath,
+                'proof_attachment' => $proofPath,
+                'proof_deadline_at' => $now->copy()->addDays(3)->endOfDay(),
+                'status' => 'pending',
+            ]);
+        }
+
+        return response()->json([
+            'message' => "Lembur dimulai pukul {$now->format('H:i')} WIB.",
+            'overtime' => $this->formatOvertime($overtime),
+        ]);
+    }
+
+    public function finishOvertime(Request $request, OvertimeRequest $overtimeRequest, OvertimeWorkflowService $overtimeService): JsonResponse
+    {
+        $user = $request->user();
+        abort_if($overtimeRequest->user_id !== $user->id, 403);
+
+        if (! $overtimeRequest->check_in_at) {
+            return response()->json(['message' => 'Lembur belum dimulai.'], 422);
+        }
+
+        if ($overtimeRequest->check_out_at) {
+            return response()->json(['message' => 'Lembur ini sudah diselesaikan.'], 422);
+        }
+
+        $validated = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'photo_data' => ['nullable', 'string'],
+        ]);
+
+        if ($gpsErr = $overtimeService->validateGpsRadius($user, (float) $validated['latitude'], (float) $validated['longitude'])) {
+            return response()->json(['message' => $gpsErr], 422);
+        }
+
+        $photoPath = $overtimeService->storePhoto($request, 'photo', 'photo_data', 'overtime-photos', 'ot-out');
+        if (! $photoPath) {
+            return response()->json(['message' => 'Foto selfie selesai lembur wajib dilampirkan.'], 422);
+        }
+
+        $now = now();
+        $actualMinutes = max(1, (int) $overtimeRequest->check_in_at->diffInMinutes($now));
+
+        $overtimeRequest->update([
+            'check_out_at' => $now,
+            'check_out_lat' => $validated['latitude'],
+            'check_out_lng' => $validated['longitude'],
+            'check_out_photo' => $photoPath,
+            'overtime_minutes' => $actualMinutes,
+        ]);
+
+        return response()->json([
+            'message' => "Selesai lembur pukul {$now->format('H:i')} WIB.",
+            'overtime' => $this->formatOvertime($overtimeRequest->fresh()),
+        ]);
+    }
+
+    private function formatOvertime(OvertimeRequest $ot): array
+    {
+        return [
+            'id' => $ot->id,
+            'date' => $ot->date?->toDateString(),
+            'start_time' => $ot->check_in_at?->format('H:i') ?? ($ot->start_time ? substr((string) $ot->start_time, 0, 5) : null),
+            'estimated_end_time' => $ot->end_time ? substr((string) $ot->end_time, 0, 5) : null,
+            'end_time' => $ot->check_out_at?->format('H:i'),
+            'overtime_minutes' => (int) $ot->overtime_minutes,
+            'supervisor_name' => $ot->supervisor_name,
+            'reason' => $ot->reason,
+            'has_proof' => (bool) $ot->proof_attachment,
+            'proof_expired' => $ot->isProofExpired(),
+            'proof_days_remaining' => $ot->proofDaysRemaining(),
+            'status' => $ot->status,
+        ];
     }
 
     private function resolvePhotoPath(Request $request, string $prefix): ?string

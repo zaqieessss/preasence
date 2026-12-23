@@ -127,10 +127,13 @@
                 @endforelse
             </tbody>
         </table>
+
+        {{ $users->links('components.modern-pagination') }}
     </div>
 
+    @push('modals')
     <!-- DELETE Confirmation Modal -->
-    <div id="deleteUserModal" class="hidden fixed inset-0 bg-slate-900/35 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="deleteUserModal" class="hidden fixed inset-0 bg-slate-900/45 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
             <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -154,6 +157,7 @@
             </form>
         </div>
     </div>
+    @endpush
 @endsection
 
 @push('scripts')

@@ -90,15 +90,17 @@
                     : ($isDoneToday
                         ? 'bg-emerald-50 text-emerald-700'
                         : ($canCheckOut ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700')));
-            $statusPillText = ! $isWorkingDayToday
-                ? ($isHolidayToday ? 'Hari Libur: '.($todayHoliday?->name ?? 'Libur Nasional') : 'Akhir Pekan • Tidak wajib check-in')
-                : ($isRejectedToday
-                    ? 'Ditolak Admin • Silakan kirim ulang foto check-in'
-                    : ($isDoneToday
-                        ? 'Selesai • Masuk '.$todayAttendance->check_in_at?->format('H:i').' & Pulang '.$todayAttendance->check_out_at?->format('H:i')
-                        : ($canCheckOut
-                            ? 'Sudah Check-in pukul '.$todayAttendance->check_in_at?->format('H:i').' WIB'
-                            : 'Belum Check-in • Ambil foto & GPS di bawah')));
+            $statusPillText = ($isOnLeaveToday ?? false)
+                ? ('Sedang '.(($approvedLeaveToday?->type === 'sick') ? 'Sakit' : 'Izin').' (Disetujui) • Tidak wajib check-in')
+                : (! $isWorkingDayToday
+                    ? ($isHolidayToday ? 'Hari Libur: '.($todayHoliday?->name ?? 'Libur Nasional') : 'Akhir Pekan • Tidak wajib check-in')
+                    : ($isRejectedToday
+                        ? 'Ditolak Admin • Silakan kirim ulang foto check-in'
+                        : ($isDoneToday
+                            ? 'Selesai • Masuk '.$todayAttendance->check_in_at?->format('H:i').' & Pulang '.$todayAttendance->check_out_at?->format('H:i')
+                            : ($canCheckOut
+                                ? 'Sudah Check-in pukul '.$todayAttendance->check_in_at?->format('H:i').' WIB'
+                                : 'Belum Check-in • Ambil foto & GPS di bawah'))));
         @endphp
         <div class="mt-3 rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold {{ $statusPillClass }}">
             {{ $statusPillText }}
@@ -147,18 +149,28 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
                     </svg>
                 </div>
-                @if ($isHolidayToday)
-                    <span class="inline-block mb-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold uppercase">
-                        Hari Libur Nasional
+                @if ($isOnLeaveToday ?? false)
+                    <span class="inline-block mb-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase">
+                        {{ $approvedLeaveToday?->type === 'sick' ? 'Sakit (Disetujui)' : 'Izin (Disetujui)' }}
                     </span>
+                    <h2 class="text-sm font-bold text-slate-900">
+                        Anda Sedang {{ $approvedLeaveToday?->type === 'sick' ? 'Sakit' : 'Izin' }} Hari Ini
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-1">Anda tidak wajib melakukan check-in hari ini.</p>
+                @else
+                    @if ($isHolidayToday)
+                        <span class="inline-block mb-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold uppercase">
+                            Hari Libur Nasional
+                        </span>
+                    @endif
+                    <h2 class="text-sm font-bold text-slate-900">
+                        {{ $isHolidayToday ? ($todayHoliday?->name ?? 'Hari Libur Nasional') : 'Akhir Pekan (Sabtu / Minggu)' }}
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-1">Anda tidak wajib melakukan check-in hari ini. Selamat beristirahat!</p>
                 @endif
-                <h2 class="text-sm font-bold text-slate-900">
-                    {{ $isHolidayToday ? ($todayHoliday?->name ?? 'Hari Libur Nasional') : 'Akhir Pekan (Sabtu / Minggu)' }}
-                </h2>
-                <p class="text-xs text-slate-500 mt-1">Anda tidak wajib melakukan check-in hari ini. Selamat beristirahat!</p>
             </div>
         @elseif ($isDoneToday)
-            <div class="text-center py-4">
+            <div class="text-center py-3">
                 <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -170,7 +182,158 @@
                     Pulang <strong class="font-mono text-slate-800">{{ $todayAttendance->check_out_at?->format('H:i') }} WIB</strong>
                 </p>
             </div>
-        @else
+        @endif
+
+        @if (($isDoneToday || ! $isWorkingDayToday) && ($canOvertime ?? false))
+            <div class="mt-4 pt-4 border-t border-slate-100">
+                @if ($todayOvertime && $todayOvertime->check_out_at)
+                    <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-4 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-indigo-950">Lembur Hari Ini Selesai</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $todayOvertime->status === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
+                                {{ $todayOvertime->status }}
+                            </span>
+                        </div>
+                        <div class="text-[11px] font-mono text-indigo-900">
+                            Aktual: <strong>{{ $todayOvertime->check_in_at?->format('H:i') }} &rarr; {{ $todayOvertime->check_out_at?->format('H:i') }} WIB</strong>
+                            ({{ intdiv($todayOvertime->overtime_minutes, 60) }} jam {{ $todayOvertime->overtime_minutes % 60 }} menit)
+                        </div>
+                        @if (! $todayOvertime->proof_attachment && $todayOvertime->status === 'pending' && ! $todayOvertime->isProofExpired())
+                            <form method="POST" action="{{ route('worker.requests.overtimes.proof', $todayOvertime) }}" enctype="multipart/form-data" class="pt-2 border-t border-indigo-200/60 flex flex-wrap items-center gap-2">
+                                @csrf
+                                <input type="file" name="proof_attachment" required accept=".jpg,.jpeg,.png,.webp,.pdf" class="flex-1 min-w-[160px] text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:bg-white file:text-indigo-800 file:font-semibold">
+                                <button type="submit" class="rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-semibold px-3 py-1.5 cursor-pointer">
+                                    Upload Bukti WA (sisa {{ $todayOvertime->proofDaysRemaining() ?? 3 }} hr)
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                @else
+                    @php
+                        $isFinishingOvertime = $todayOvertime && $todayOvertime->check_in_at && ! $todayOvertime->check_out_at;
+                        $hasPlannedOvertime = $todayOvertime && ! $todayOvertime->check_in_at;
+                    @endphp
+
+                    @if (! $isFinishingOvertime)
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <div>
+                                <h3 class="text-sm font-bold text-indigo-950">
+                                    {{ $hasPlannedOvertime ? 'Mulai Lembur Terencana' : 'Lembur Setelah Jam Kerja' }}
+                                </h3>
+                                <p class="text-[11px] text-slate-400">
+                                    {{ $hasPlannedOvertime ? 'Ambil foto selfie & GPS untuk memulai lembur hari ini.' : 'Isi form pengajuan & ambil foto GPS untuk mulai lembur.' }}
+                                </p>
+                            </div>
+                            <button type="button" onclick="document.getElementById('overtimeActionWrap').classList.toggle('hidden')" class="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2 transition cursor-pointer shrink-0">
+                                {{ $hasPlannedOvertime ? 'Mulai Lembur' : '+ Mulai Lembur' }}
+                            </button>
+                        </div>
+                    @else
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <div>
+                                <h3 class="text-sm font-bold text-indigo-950">Sedang Lembur (Sejak {{ $todayOvertime->check_in_at->format('H:i') }} WIB)</h3>
+                                <p class="text-[11px] text-slate-500">Estimasi selesai: {{ $todayOvertime->end_time ? substr($todayOvertime->end_time, 0, 5) : '-' }} WIB &bull; Atasan: {{ $todayOvertime->supervisor_name }}</p>
+                            </div>
+                            <span id="gpsStatusBadge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold shrink-0">
+                                Mendeteksi GPS...
+                            </span>
+                        </div>
+                    @endif
+
+                    <div id="overtimeActionWrap" class="{{ $isFinishingOvertime || $hasPlannedOvertime || $errors->any() ? '' : 'hidden' }} space-y-3.5">
+                        @if ($isFinishingOvertime && ! $todayOvertime->proof_attachment && ! $todayOvertime->isProofExpired())
+                            <form method="POST" action="{{ route('worker.requests.overtimes.proof', $todayOvertime) }}" enctype="multipart/form-data" class="rounded-2xl bg-amber-50/80 border border-amber-200/70 p-3 flex flex-wrap items-center gap-2">
+                                @csrf
+                                <div class="w-full text-[11px] font-semibold text-amber-800">Bukti Chat WA Atasan belum diunggah (maks. 3 hari, sisa {{ $todayOvertime->proofDaysRemaining() ?? 3 }} hari):</div>
+                                <input type="file" name="proof_attachment" required accept=".jpg,.jpeg,.png,.webp,.pdf" class="flex-1 min-w-[160px] text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:bg-white file:text-amber-800 file:font-semibold">
+                                <button type="submit" class="rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold px-3 py-1.5 cursor-pointer">
+                                    Upload Bukti WA
+                                </button>
+                            </form>
+                        @endif
+
+                        <form
+                            method="POST"
+                            action="{{ $isFinishingOvertime ? route('worker.overtimes.finish', $todayOvertime) : route('worker.overtimes.start') }}"
+                            enctype="multipart/form-data"
+                            onsubmit="return validateAttendanceSubmit()"
+                            class="space-y-3"
+                        >
+                            @csrf
+                            <input type="hidden" name="latitude" id="checkInLat">
+                            <input type="hidden" name="longitude" id="checkInLng">
+                            <input type="hidden" name="photo_data" id="checkInPhotoData">
+
+                            @if ($hasPlannedOvertime)
+                                <input type="hidden" name="overtime_request_id" value="{{ $todayOvertime->id }}">
+                                <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-3 text-xs space-y-1">
+                                    <div class="font-bold text-indigo-950">Atasan: {{ $todayOvertime->supervisor_name }} &bull; Estimasi selesai: {{ substr((string) $todayOvertime->end_time, 0, 5) }} WIB</div>
+                                    <div class="text-slate-600">{{ $todayOvertime->reason }}</div>
+                                </div>
+                            @elseif (! $isFinishingOvertime)
+                                <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-3.5 space-y-2.5 text-xs">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Tanggal Lembur</label>
+                                            <input type="date" value="{{ $today->toDateString() }}" readonly class="w-full rounded-xl bg-slate-100 border border-indigo-200 px-3 py-2 text-xs text-slate-600">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Estimasi Jam Selesai</label>
+                                            <input type="time" name="end_time" value="{{ old('end_time', '19:00') }}" required class="w-full rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs font-mono font-bold text-slate-900">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Nama Atasan</label>
+                                        <input type="text" name="supervisor_name" value="{{ old('supervisor_name') }}" maxlength="120" required placeholder="Ketik nama atasan langsung..." class="w-full rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Alasan Lembur</label>
+                                        <textarea name="reason" rows="2" required placeholder="Pekerjaan yang diselesaikan saat lembur..." class="w-full rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-800">{{ old('reason') }}</textarea>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Bukti Chat WA Atasan (Opsional, maks. 3 hari)</label>
+                                        <input type="file" name="proof_attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" class="w-full text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:bg-white file:text-indigo-800 file:font-semibold">
+                                    </div>
+                                </div>
+                            @endif
+
+                            <div class="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3] flex items-center justify-center">
+                                <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+                                <img id="capturedPreview" src="" alt="Preview Foto" class="hidden w-full h-full object-cover">
+                                <canvas id="cameraCanvas" class="hidden"></canvas>
+                                <div id="cameraFallback" class="hidden text-center px-5 text-white">
+                                    <p class="text-xs font-semibold">Kamera browser tidak aktif / belum diizinkan.</p>
+                                </div>
+                                <div id="cameraControls" class="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between gap-2">
+                                    <span id="gpsCoordsText" class="px-2.5 py-1 rounded-xl bg-slate-950/75 text-white font-mono text-[10px] truncate max-w-[190px]">
+                                        GPS: Menunggu...
+                                    </span>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" id="captureBtn" onclick="captureSelfie()" class="rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2 shadow-sm transition cursor-pointer">
+                                            Ambil Foto
+                                        </button>
+                                        <button type="button" id="retakeBtn" onclick="retakeSelfie()" class="hidden rounded-xl bg-white/95 text-slate-900 text-xs font-semibold px-3.5 py-2 shadow-sm transition cursor-pointer">
+                                            Ulangi
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="refreshGps()" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3.5 py-2.5 transition cursor-pointer shrink-0">
+                                    Refresh GPS
+                                </button>
+                                <button type="submit" class="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 px-4 shadow-sm transition cursor-pointer">
+                                    {{ $isFinishingOvertime ? 'Kirim Selesai Lembur' : 'Kirim Mulai Lembur' }}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        @if ($isWorkingDayToday && ! $isDoneToday)
             @if ($isRejectedToday)
                 <div class="mb-3.5 rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700">
                     <div class="font-bold">Check-in Sebelumnya Ditolak Admin</div>
@@ -244,69 +407,6 @@
                             class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800"
                         >{{ old('logbook_note') }}</textarea>
                     </div>
-
-                    @if (in_array($user->role, ['magang', 'freelancer'], true))
-                        @php
-                            $defaultOvertimeEnd = now()->between(
-                                \Carbon\Carbon::today()->setTime(17, 1),
-                                \Carbon\Carbon::today()->setTime(22, 0)
-                            ) ? now()->format('H:i') : '19:00';
-                        @endphp
-                        <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-3.5 space-y-2.5">
-                            <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
-                                <div>
-                                    <div class="text-xs font-bold text-indigo-950">Ajukan Lembur Hari Ini</div>
-                                    <div class="text-[10px] text-indigo-700/80">17:00 &ndash; maks 22:00 WIB</div>
-                                </div>
-                                <input
-                                    type="checkbox"
-                                    name="is_overtime"
-                                    id="isOvertimeToggle"
-                                    value="1"
-                                    @checked(old('is_overtime'))
-                                    onchange="toggleOvertimeFields(this.checked)"
-                                    class="w-4 h-4 rounded border-indigo-300 text-[#0B1736] focus:ring-blue-800 cursor-pointer"
-                                >
-                            </label>
-
-                            <div id="overtimeFields" class="{{ old('is_overtime') ? '' : 'hidden' }} pt-2 border-t border-indigo-200/60 space-y-2.5">
-                                <div>
-                                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Jam Akhir Lembur</label>
-                                    <input
-                                        type="time"
-                                        name="overtime_end_time"
-                                        id="overtimeEndInput"
-                                        min="17:01"
-                                        max="22:00"
-                                        value="{{ old('overtime_end_time', $defaultOvertimeEnd) }}"
-                                        class="w-full rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-800"
-                                    >
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Nama Atasan yang Menyetujui Lembur</label>
-                                    <input
-                                        type="text"
-                                        name="overtime_supervisor_name"
-                                        id="overtimeSupervisorInput"
-                                        maxlength="120"
-                                        value="{{ old('overtime_supervisor_name') }}"
-                                        placeholder="Ketik nama atasan langsung..."
-                                        class="w-full rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-blue-800"
-                                    >
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-900/70 mb-1">Alasan / Pekerjaan Lembur</label>
-                                    <textarea
-                                        name="overtime_reason"
-                                        id="overtimeReasonInput"
-                                        rows="2"
-                                        placeholder="Pekerjaan yang diselesaikan saat lembur..."
-                                        class="w-full rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-blue-800"
-                                    >{{ old('overtime_reason') }}</textarea>
-                                </div>
-                            </div>
-                        </div>
-                    @endif
                 @endif
 
                 <div class="flex items-center gap-2">
@@ -427,16 +527,6 @@
             fallback?.classList.remove('hidden');
             captureBtn?.classList.add('hidden');
         }
-    }
-
-    function toggleOvertimeFields(checked) {
-        const box = document.getElementById('overtimeFields');
-        const endInput = document.getElementById('overtimeEndInput');
-        const reasonInput = document.getElementById('overtimeReasonInput');
-        if (!box) return;
-        box.classList.toggle('hidden', !checked);
-        if (endInput) endInput.required = checked;
-        if (reasonInput) reasonInput.required = checked;
     }
 
     function captureSelfie() {

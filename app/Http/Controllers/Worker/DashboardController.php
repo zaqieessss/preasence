@@ -8,6 +8,7 @@ use App\Models\AttendanceCorrection;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\OfficeLocation;
+use App\Models\OvertimeRequest;
 use App\Models\WorkPolicy;
 use App\Services\AttendancePeriodService;
 use Carbon\Carbon;
@@ -56,12 +57,20 @@ class DashboardController extends Controller
             'work_minutes' => (int) $monthAttendances->sum('work_duration_minutes'),
         ];
 
+        $approvedLeaveToday = LeaveRequest::where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->where('is_half_day', false)
+            ->whereDate('start_date', '<=', $today->toDateString())
+            ->whereDate('end_date', '>=', $today->toDateString())
+            ->first();
+        $isOnLeaveToday = (bool) $approvedLeaveToday;
+
         $todayHoliday = Holiday::whereDate('date', $today)->first();
         $isHolidayToday = $todayHoliday?->type === 'holiday';
-        $isWorkdayOverride = $todayHoliday?->type === 'workday';
+        $isWorkdayOverride = $todayHoliday?->isWorkdayForUser($user) ?? false;
         $workingDays = $policy?->working_days ?? [1, 2, 3, 4, 5];
         $isWeekendToday = ! in_array($today->dayOfWeekIso, $workingDays, true);
-        $isWorkingDayToday = $isWorkdayOverride || (! $isHolidayToday && ! $isWeekendToday);
+        $isWorkingDayToday = ! $isOnLeaveToday && ($isWorkdayOverride || (! $isHolidayToday && ! $isWeekendToday));
 
         $recentAttendances = Attendance::where('user_id', $user->id)
             ->orderByDesc('date')
@@ -70,6 +79,15 @@ class DashboardController extends Controller
 
         $pendingLeavesCount = LeaveRequest::where('user_id', $user->id)->where('status', 'pending')->count();
         $pendingCorrectionsCount = AttendanceCorrection::where('user_id', $user->id)->where('status', 'pending')->count();
+
+        $canOvertime = in_array($user->role, ['magang', 'freelancer'], true);
+        $todayOvertime = $canOvertime
+            ? OvertimeRequest::where('user_id', $user->id)
+                ->whereDate('date', $today)
+                ->where('status', '!=', 'rejected')
+                ->latest()
+                ->first()
+            : null;
 
         return view('worker.dashboard', compact(
             'user',
@@ -86,9 +104,30 @@ class DashboardController extends Controller
             'isWeekendToday',
             'isWorkdayOverride',
             'isWorkingDayToday',
+            'isOnLeaveToday',
+            'approvedLeaveToday',
             'recentAttendances',
             'pendingLeavesCount',
-            'pendingCorrectionsCount'
+            'pendingCorrectionsCount',
+            'canOvertime',
+            'todayOvertime'
         ));
+    }
+
+    public function liveSync(\Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        $uid = $request->user()->id;
+        $fingerprint = implode('|', [
+            Attendance::where('user_id', $uid)->max('updated_at'),
+            Attendance::where('user_id', $uid)->count(),
+            LeaveRequest::where('user_id', $uid)->max('updated_at'),
+            LeaveRequest::where('user_id', $uid)->count(),
+            AttendanceCorrection::where('user_id', $uid)->max('updated_at'),
+            AttendanceCorrection::where('user_id', $uid)->count(),
+            OvertimeRequest::where('user_id', $uid)->max('updated_at'),
+            OvertimeRequest::where('user_id', $uid)->count(),
+        ]);
+
+        return response()->json(['version' => sha1($fingerprint)]);
     }
 }

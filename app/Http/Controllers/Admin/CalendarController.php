@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +52,11 @@ class CalendarController extends Controller
         $prevMonth = $currentMonth->copy()->subMonth();
         $nextMonth = $currentMonth->copy()->addMonth();
 
+        $participants = User::whereIn('role', ['pkl', 'magang', 'freelancer'])
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'institution_or_division']);
+
         return view('admin.calendar.index', compact(
             'currentMonth',
             'month',
@@ -58,7 +64,8 @@ class CalendarController extends Controller
             'days',
             'monthEntries',
             'prevMonth',
-            'nextMonth'
+            'nextMonth',
+            'participants'
         ));
     }
 
@@ -69,12 +76,27 @@ class CalendarController extends Controller
             'type' => ['required', 'in:holiday,workday'],
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
+            'target_scope' => ['nullable', 'in:all,selected'],
+            'target_user_ids' => ['nullable', 'array'],
+            'target_user_ids.*' => ['integer', 'exists:users,id'],
         ]);
+
+        $targetUserIds = null;
+        if ($validated['type'] === 'workday' && ($validated['target_scope'] ?? 'all') === 'selected') {
+            $selectedIds = array_values(array_unique(array_map('intval', $validated['target_user_ids'] ?? [])));
+            if (empty($selectedIds)) {
+                return back()->withErrors([
+                    'target_user_ids' => 'Pilih minimal satu peserta yang wajib masuk pada hari kerja penyesuaian.',
+                ])->withInput();
+            }
+            $targetUserIds = $selectedIds;
+        }
 
         $payload = [
             'type' => $validated['type'],
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
+            'target_user_ids' => $targetUserIds,
         ];
 
         $existing = Holiday::whereDate('date', $validated['date'])->first();
