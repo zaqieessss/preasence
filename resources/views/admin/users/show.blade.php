@@ -131,7 +131,7 @@
                             </td>
                             <td class="py-4 px-4 whitespace-nowrap">
                                 <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize {{ $att->approval_status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($att->approval_status === 'rejected' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700') }}">
-                                    {{ $att->approval_status }}
+                                    {{ $att->approval_status === 'approved' ? 'Disetujui' : ($att->approval_status === 'rejected' ? 'Ditolak' : 'Menunggu') }}
                                 </span>
                             </td>
                             <td class="py-4 px-4 text-slate-600 max-w-sm">

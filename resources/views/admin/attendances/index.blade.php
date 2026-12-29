@@ -71,7 +71,7 @@
                         <td class="py-4 px-4 whitespace-nowrap">
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold capitalize text-[11px] {{ $att->approval_status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($att->approval_status === 'rejected' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700') }}">
                                 <span class="w-1.5 h-1.5 rounded-full {{ $att->approval_status === 'approved' ? 'bg-emerald-500' : ($att->approval_status === 'rejected' ? 'bg-rose-500' : 'bg-amber-500') }}"></span>
-                                {{ $att->approval_status }}
+                                {{ $att->approval_status === 'approved' ? 'Disetujui' : ($att->approval_status === 'rejected' ? 'Ditolak' : 'Menunggu') }}
                             </span>
                         </td>
                         <td class="py-4 px-4 font-mono tabular-nums text-slate-800 whitespace-nowrap">

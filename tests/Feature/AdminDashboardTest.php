@@ -301,14 +301,16 @@ class AdminDashboardTest extends TestCase
         $ot->refresh();
         $this->assertSame('approved', $ot->status);
 
+        $activePeriod = \App\Services\AttendancePeriodService::defaultPeriod();
+
         $this->actingAs($admin)
-            ->get(route('admin.reports.index', ['month' => now()->month, 'year' => now()->year]))
+            ->get(route('admin.reports.index', $activePeriod))
             ->assertOk()
             ->assertSee('Jam Lembur')
             ->assertSee('2 jam 30 menit');
 
         $this->actingAs($admin)
-            ->get(route('admin.reports.print', ['month' => now()->month, 'year' => now()->year]))
+            ->get(route('admin.reports.print', $activePeriod))
             ->assertOk()
             ->assertSee('Jam Lembur')
             ->assertSee('2 jam 30 menit');

@@ -418,10 +418,12 @@
                 return;
             }
             form.dataset.submitting = 'true';
-            form.querySelectorAll('button[type="submit"]').forEach((btn) => {
-                btn.disabled = true;
-                btn.classList.add('opacity-70');
-            });
+            setTimeout(() => {
+                form.querySelectorAll('button[type="submit"]').forEach((btn) => {
+                    btn.disabled = true;
+                    btn.classList.add('opacity-70');
+                });
+            }, 0);
             setTimeout(() => {
                 delete form.dataset.submitting;
                 form.querySelectorAll('button[type="submit"]').forEach((btn) => {

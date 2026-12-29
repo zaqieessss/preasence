@@ -41,7 +41,7 @@
                     <th class="py-3.5 px-4">Asal / Divisi</th>
                     <th class="py-3.5 px-4">Kebijakan Kerja</th>
                     <th class="py-3.5 px-4">Status</th>
-                    <th class="py-3.5 pl-4 pr-4 rounded-r-xl text-right">Aksi (RUD)</th>
+                    <th class="py-3.5 pl-4 pr-4 rounded-r-xl text-right">Aksi</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">

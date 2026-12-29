@@ -34,7 +34,7 @@ class PushNotificationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.notifications.index'))
             ->assertOk()
-            ->assertSee('Kirim Notifikasi Kustom (FCM)');
+            ->assertSee('Kirim Notifikasi ke HP');
 
         $this->actingAs($admin)
             ->post(route('admin.notifications.send'), [

@@ -9,13 +9,13 @@
             <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ $isConfigured ? 'bg-emerald-500' : 'bg-amber-500' }}"></span>
             <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span class="font-bold">
-                    {{ $isConfigured ? 'Firebase Cloud Messaging (FCM) Aktif' : 'Firebase Service Account Belum Dipasang' }}
+                    {{ $isConfigured ? 'Notifikasi Push Aktif' : 'Notifikasi Push Belum Aktif' }}
                 </span>
                 <span class="text-[11px] opacity-85">
                     @if ($isConfigured)
                         &bull; {{ $registeredCount }} dari {{ $workers->count() }} peserta aktif terdaftar perangkat Android-nya.
                     @else
-                        &bull; Letakkan Service Account JSON di <code>storage/app/firebase-credentials.json</code> ({{ $registeredCount }} perangkat terdaftar).
+                        &bull; Konfigurasi notifikasi perangkat belum terpasang ({{ $registeredCount }} perangkat terdaftar).
                     @endif
                 </span>
             </div>
@@ -29,7 +29,7 @@
             <div class="space-y-3.5 flex-1 flex flex-col">
                 <div class="flex items-start justify-between gap-2">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900">Kirim Notifikasi Kustom (FCM)</h2>
+                        <h2 class="text-sm font-bold text-slate-900">Kirim Notifikasi ke HP</h2>
                         <p class="text-[11px] text-slate-400 mt-0.5">Kirim pengumuman atau pengingat langsung ke HP peserta.</p>
                     </div>
                 </div>
@@ -67,7 +67,7 @@
                         <select name="target_user_id" class="w-full rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2 focus:bg-white focus:outline-none">
                             @foreach ($workers as $w)
                                 <option value="{{ $w->id }}">
-                                    {{ $w->name }} ({{ strtoupper($w->role) }}) {{ $w->fcm_token ? '— Terdaftar FCM' : '— Belum ada token' }}
+                                    {{ $w->name }} ({{ strtoupper($w->role) }}) {{ $w->fcm_token ? '— Perangkat aktif' : '— Belum aktif' }}
                                 </option>
                             @endforeach
                         </select>

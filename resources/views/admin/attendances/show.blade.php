@@ -39,7 +39,7 @@
                     @endif
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize {{ $attendance->approval_status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($attendance->approval_status === 'rejected' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700') }}">
                         <span class="w-1.5 h-1.5 rounded-full {{ $attendance->approval_status === 'approved' ? 'bg-emerald-500' : ($attendance->approval_status === 'rejected' ? 'bg-rose-500' : 'bg-amber-500') }}"></span>
-                        {{ $attendance->approval_status }}
+                        {{ $attendance->approval_status === 'approved' ? 'Disetujui' : ($attendance->approval_status === 'rejected' ? 'Ditolak' : 'Menunggu') }}
                     </span>
                 </div>
 
@@ -107,7 +107,7 @@
                 <!-- Structured Check-in Metadata -->
                 <div class="space-y-3 text-xs">
                     <div class="flex items-center justify-between py-2 border-b border-slate-100">
-                        <span class="text-slate-400">Jam Check-in (Server)</span>
+                        <span class="text-slate-400">Jam Check-in</span>
                         <div class="inline-flex items-center gap-1.5">
                             <span class="font-bold font-mono text-slate-900">{{ $attendance->check_in_at?->format('H:i:s') ?? '-' }} WIB</span>
                             @if ($attendance->check_in_edited_at)

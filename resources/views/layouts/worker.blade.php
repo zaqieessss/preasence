@@ -187,10 +187,12 @@
             if (typeof form.checkValidity === 'function' && !form.checkValidity()) return;
 
             form.dataset.submitting = 'true';
-            form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
-                btn.disabled = true;
-                btn.classList.add('opacity-70', 'cursor-wait');
-            });
+            setTimeout(() => {
+                form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
+                    btn.disabled = true;
+                    btn.classList.add('opacity-70', 'cursor-wait');
+                });
+            }, 0);
             setTimeout(() => {
                 delete form.dataset.submitting;
                 form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {

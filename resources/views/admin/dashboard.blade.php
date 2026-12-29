@@ -167,12 +167,6 @@
 
         <!-- Right (5 cols): Interactive Quick Check-in Approval + Missing Check-ins -->
         <div class="relative overflow-hidden lg:col-span-5 bg-white rounded-2xl border border-slate-200/65 p-6 shadow-[0_1px_6px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-5">
-            @if ($seasonalTheme)
-                <div class="pointer-events-none absolute bottom-2.5 right-3 flex items-center gap-1 opacity-75">
-                    @include('partials.seasonal-icon', ['name' => $seasonalMeta['kpi_icons'][2], 'class' => 'w-5 h-5'])
-                    @include('partials.seasonal-icon', ['name' => $seasonalMeta['kpi_icons'][3], 'class' => 'w-4 h-4'])
-                </div>
-            @endif
             <div>
                 <div class="flex items-center justify-between mb-3">
                     <h2 class="text-sm font-bold text-slate-900">Antrean Approve Check-in</h2>
@@ -338,7 +332,7 @@
                                 <td class="py-3.5 px-4 whitespace-nowrap">
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize {{ $att->approval_status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($att->approval_status === 'rejected' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700') }}">
                                         <span class="w-1.5 h-1.5 rounded-full {{ $att->approval_status === 'approved' ? 'bg-emerald-500' : ($att->approval_status === 'rejected' ? 'bg-rose-500' : 'bg-amber-500') }}"></span>
-                                        {{ $att->approval_status }}
+                                        {{ $att->approval_status === 'approved' ? 'Disetujui' : ($att->approval_status === 'rejected' ? 'Ditolak' : 'Menunggu') }}
                                     </span>
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-500 max-w-xs truncate">
