@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -81,18 +82,42 @@ class PasswordResetController extends Controller
             'otp.digits' => 'Kode OTP harus berupa 6 digit angka.',
         ]);
 
+        $emailKey = strtolower(trim($email));
+        $attemptKey = 'otp_attempts:'.$emailKey;
+
         $record = DB::table('password_reset_tokens')->where('email', $email)->first();
 
         if (
             ! $record
             || Carbon::parse($record->created_at)->addMinutes(10)->isPast()
-            || ! Hash::check($validated['otp'], $record->token)
         ) {
             return back()->withErrors([
                 'otp' => 'Kode OTP salah atau sudah kedaluwarsa (berlaku 10 menit).',
             ]);
         }
 
+        if (! Hash::check($validated['otp'], $record->token)) {
+            $attempts = Cache::increment($attemptKey);
+            if ($attempts === 1) {
+                Cache::put($attemptKey, 1, now()->addMinutes(15));
+            }
+            if ($attempts >= 5) {
+                DB::table('password_reset_tokens')->where('email', $email)->delete();
+                Cache::forget($attemptKey);
+
+                return redirect()
+                    ->route('password.request')
+                    ->withErrors(['email' => 'Terlalu banyak percobaan OTP salah. Silakan minta kode OTP baru.']);
+            }
+
+            return back()->withErrors([
+                'otp' => 'Kode OTP salah atau sudah kedaluwarsa (berlaku 10 menit).',
+            ]);
+        }
+
+        Cache::forget($attemptKey);
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
+        $request->session()->regenerate();
         $request->session()->put('otp_verified_email', $email);
 
         return redirect()->route('password.reset');
@@ -132,6 +157,7 @@ class PasswordResetController extends Controller
             'password' => Hash::make($validated['password']),
             'remember_token' => Str::random(60),
         ])->save();
+        $user->tokens()->delete();
 
         event(new PasswordReset($user));
 

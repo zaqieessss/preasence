@@ -27,6 +27,14 @@ class ApprovalController extends Controller
             ->paginate(25, ['*'], 'checkins_page')
             ->withQueryString();
 
+        $checkouts = Attendance::with(['user', 'officeLocation', 'checkoutApprover'])
+            ->whereNotNull('check_out_at')
+            ->when($status !== 'all', fn ($q) => $q->where('checkout_approval_status', $status))
+            ->orderByDesc('date')
+            ->orderByDesc('check_out_at')
+            ->paginate(25, ['*'], 'checkouts_page')
+            ->withQueryString();
+
         $leaveRequests = LeaveRequest::with(['user', 'reviewer'])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->latest()
@@ -47,6 +55,7 @@ class ApprovalController extends Controller
             ->withQueryString();
 
         $pendingCheckinsCount = Attendance::where('approval_status', 'pending')->count();
+        $pendingCheckoutsCount = Attendance::whereNotNull('check_out_at')->where('checkout_approval_status', 'pending')->count();
         $pendingLeavesCount = LeaveRequest::where('status', 'pending')->count();
         $pendingCorrectionsCount = AttendanceCorrection::where('status', 'pending')->count();
         $pendingOvertimesCount = OvertimeRequest::where('status', 'pending')->count();
@@ -55,10 +64,12 @@ class ApprovalController extends Controller
             'tab',
             'status',
             'checkins',
+            'checkouts',
             'leaveRequests',
             'corrections',
             'overtimeRequests',
             'pendingCheckinsCount',
+            'pendingCheckoutsCount',
             'pendingLeavesCount',
             'pendingCorrectionsCount',
             'pendingOvertimesCount'
@@ -67,49 +78,119 @@ class ApprovalController extends Controller
 
     public function reviewCheckin(Request $request, Attendance $attendance): RedirectResponse
     {
-        if ($attendance->approval_status !== 'pending') {
-            return back()->withErrors([
-                'approval' => 'Check-in ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
-            ]);
-        }
-
         $validated = $request->validate([
             'decision' => ['required', 'in:approved,rejected'],
             'approval_note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $attendance->update([
-            'approval_status' => $validated['decision'],
-            'approved_by' => $request->user()->id,
-            'approved_at' => now(),
-            'approval_note' => $validated['approval_note'] ?? null,
-        ]);
+        $updated = DB::transaction(function () use ($request, $attendance, $validated): bool {
+            $locked = Attendance::whereKey($attendance->id)->lockForUpdate()->firstOrFail();
+            if ($locked->approval_status !== 'pending') {
+                return false;
+            }
+
+            $locked->update([
+                'approval_status' => $validated['decision'],
+                'approved_by' => $request->user()->id,
+                'approved_at' => now(),
+                'approval_note' => $validated['approval_note'] ?? null,
+            ]);
+
+            if ($validated['decision'] === 'rejected') {
+                OvertimeRequest::where('attendance_id', $locked->id)
+                    ->where('status', 'pending')
+                    ->update([
+                        'status' => 'rejected',
+                        'reviewed_by' => $request->user()->id,
+                        'reviewed_at' => now(),
+                        'review_note' => 'Ditolak otomatis karena check-in presensi ditolak.',
+                    ]);
+            }
+
+            return true;
+        });
+
+        if (! $updated) {
+            return back()->withErrors([
+                'approval' => 'Check-in ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
+            ]);
+        }
 
         return back()->with('success', 'Status persetujuan check-in berhasil diperbarui.');
     }
 
-    public function reviewLeave(Request $request, LeaveRequest $leaveRequest): RedirectResponse
+    public function reviewCheckout(Request $request, Attendance $attendance): RedirectResponse
     {
-        if ($leaveRequest->status !== 'pending') {
+        $validated = $request->validate([
+            'decision' => ['required', 'in:approved,rejected'],
+            'approval_note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $result = DB::transaction(function () use ($request, $attendance, $validated): string {
+            $locked = Attendance::whereKey($attendance->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->check_out_at) {
+                return 'no_checkout';
+            }
+            if (($locked->checkout_approval_status ?? 'pending') !== 'pending') {
+                return 'already_reviewed';
+            }
+
+            $locked->update([
+                'checkout_approval_status' => $validated['decision'],
+                'checkout_approved_by' => $request->user()->id,
+                'checkout_approved_at' => now(),
+                'checkout_approval_note' => $validated['approval_note'] ?? null,
+            ]);
+
+            return 'ok';
+        });
+
+        if ($result === 'no_checkout') {
             return back()->withErrors([
-                'approval' => 'Pengajuan izin/sakit ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
+                'approval' => 'Peserta belum melakukan check-out.',
             ]);
         }
 
+        if ($result === 'already_reviewed') {
+            return back()->withErrors([
+                'approval' => 'Check-out ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
+            ]);
+        }
+
+        return back()->with('success', 'Status persetujuan check-out berhasil diperbarui.');
+    }
+
+    public function reviewLeave(Request $request, LeaveRequest $leaveRequest): RedirectResponse
+    {
         $validated = $request->validate([
             'decision' => ['required', 'in:approved,rejected'],
             'review_note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $leaveRequest->update([
-            'status' => $validated['decision'],
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-            'review_note' => $validated['review_note'] ?? null,
-        ]);
+        $updated = DB::transaction(function () use ($request, $leaveRequest, $validated): bool {
+            $locked = LeaveRequest::whereKey($leaveRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'pending') {
+                return false;
+            }
 
-        if ($validated['decision'] === 'approved' && $leaveRequest->is_half_day) {
-            $this->recalculateAttendanceAfterHalfDayLeave($leaveRequest);
+            $locked->update([
+                'status' => $validated['decision'],
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+                'review_note' => $validated['review_note'] ?? null,
+            ]);
+
+            if ($validated['decision'] === 'approved' && $locked->is_half_day) {
+                $this->recalculateAttendanceAfterHalfDayLeave($locked);
+            }
+
+            return true;
+        });
+
+        if (! $updated) {
+            return back()->withErrors([
+                'approval' => 'Pengajuan izin/sakit ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
+            ]);
         }
 
         return back()->with('success', 'Status pengajuan berhasil diperbarui.');
@@ -117,54 +198,74 @@ class ApprovalController extends Controller
 
     public function reviewCorrection(Request $request, AttendanceCorrection $correction): RedirectResponse
     {
-        if ($correction->status !== 'pending') {
-            return back()->withErrors([
-                'approval' => 'Pengajuan koreksi ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
-            ]);
-        }
-
         $validated = $request->validate([
             'decision' => ['required', 'in:approved,rejected'],
             'review_note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($request, $correction, $validated): void {
+        $processed = DB::transaction(function () use ($request, $correction, $validated): bool {
+            $locked = AttendanceCorrection::whereKey($correction->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'pending') {
+                return false;
+            }
+
             $this->applyCorrectionDecision(
-                $correction,
+                $locked,
                 $request->user()->id,
                 $validated['decision'],
                 $validated['review_note'] ?? null
             );
+
+            return true;
         });
+
+        if (! $processed) {
+            return back()->withErrors([
+                'approval' => 'Pengajuan koreksi ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
+            ]);
+        }
 
         return back()->with('success', 'Koreksi absensi berhasil diproses.');
     }
 
     public function reviewOvertime(Request $request, OvertimeRequest $overtimeRequest): RedirectResponse
     {
-        if ($overtimeRequest->status !== 'pending') {
-            return back()->withErrors([
-                'approval' => 'Pengajuan lembur ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
-            ]);
-        }
-
         $validated = $request->validate([
             'decision' => ['required', 'in:approved,rejected'],
             'review_note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        if ($validated['decision'] === 'approved' && ! $overtimeRequest->proof_attachment) {
+        $statusResult = DB::transaction(function () use ($request, $overtimeRequest, $validated): string {
+            $locked = OvertimeRequest::whereKey($overtimeRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'pending') {
+                return 'already_reviewed';
+            }
+
+            if ($validated['decision'] === 'approved' && ! $locked->proof_attachment) {
+                return 'missing_proof';
+            }
+
+            $locked->update([
+                'status' => $validated['decision'],
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+                'review_note' => $validated['review_note'] ?? null,
+            ]);
+
+            return 'ok';
+        });
+
+        if ($statusResult === 'already_reviewed') {
+            return back()->withErrors([
+                'approval' => 'Pengajuan lembur ini sudah diverifikasi sebelumnya dan tidak dapat diubah lagi.',
+            ]);
+        }
+
+        if ($statusResult === 'missing_proof') {
             return back()->withErrors([
                 'approval' => 'Pengajuan lembur belum dapat di-approve sebelum bukti chat WA atasan diunggah.',
             ]);
         }
-
-        $overtimeRequest->update([
-            'status' => $validated['decision'],
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-            'review_note' => $validated['review_note'] ?? null,
-        ]);
 
         return back()->with('success', 'Status pengajuan lembur berhasil diperbarui.');
     }
@@ -241,7 +342,7 @@ class ApprovalController extends Controller
     public function bulkReview(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'tab' => ['required', 'in:checkins,leaves,corrections,overtime'],
+            'tab' => ['required', 'in:checkins,checkouts,leaves,corrections,overtime'],
             'decision' => ['required', 'in:approved,rejected'],
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer'],
@@ -259,6 +360,15 @@ class ApprovalController extends Controller
                     'approval_status' => $decision,
                     'approved_by' => $reviewerId,
                     'approved_at' => now(),
+                ]);
+        } elseif ($validated['tab'] === 'checkouts') {
+            $processed = Attendance::whereIn('id', $ids)
+                ->whereNotNull('check_out_at')
+                ->where('checkout_approval_status', 'pending')
+                ->update([
+                    'checkout_approval_status' => $decision,
+                    'checkout_approved_by' => $reviewerId,
+                    'checkout_approved_at' => now(),
                 ]);
         } elseif ($validated['tab'] === 'leaves') {
             $leaves = LeaveRequest::whereIn('id', $ids)

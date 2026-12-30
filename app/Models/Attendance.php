@@ -29,6 +29,10 @@ class Attendance extends Model
         'check_out_lat',
         'check_out_lng',
         'check_out_photo',
+        'checkout_approval_status',
+        'checkout_approved_by',
+        'checkout_approved_at',
+        'checkout_approval_note',
         'work_duration_minutes',
         'logbook_note',
         'is_corrected',
@@ -44,6 +48,7 @@ class Attendance extends Model
             'check_in_at' => 'datetime',
             'approved_at' => 'datetime',
             'check_out_at' => 'datetime',
+            'checkout_approved_at' => 'datetime',
             'check_in_lat' => 'float',
             'check_in_lng' => 'float',
             'check_out_lat' => 'float',
@@ -71,6 +76,11 @@ class Attendance extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function checkoutApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checkout_approved_by');
     }
 
     public function corrections(): HasMany

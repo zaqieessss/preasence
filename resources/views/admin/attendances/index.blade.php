@@ -34,6 +34,12 @@
         <a href="{{ route('admin.attendances.index') }}" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-4 py-2.5 transition">
             Reset
         </a>
+        <button type="button" onclick="openManualAttendanceModal()" class="inline-flex items-center gap-1.5 rounded-xl bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold px-4 py-2.5 shadow-xs transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>Tambah Kehadiran</span>
+        </button>
     </form>
 
     <!-- Modern Table Card (Stretched to match sidebar height) -->
@@ -176,3 +182,86 @@
 
     @include('admin.attendances._edit_times_modal')
 @endsection
+
+@push('modals')
+    <div id="manualAttendanceModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-white rounded-3xl border border-slate-200/80 shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">Tambah Kehadiran Manual</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Untuk peserta yang lupa absen atau terkendala teknis di hari tersebut.</p>
+                </div>
+                <button type="button" onclick="closeManualAttendanceModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer" aria-label="Tutup">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <form method="POST" action="{{ route('admin.attendances.store-manual') }}" class="p-6 space-y-4 text-xs">
+                @csrf
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Peserta *</label>
+                    <select name="user_id" required class="w-full rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                        <option value="">-- Pilih Peserta --</option>
+                        @foreach ($participants as $participant)
+                            <option value="{{ $participant->id }}">
+                                {{ $participant->name }} ({{ $participant->role === 'magang' ? 'Magang Hub' : strtoupper($participant->role) }})
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Tanggal *</label>
+                        <input type="date" name="date" value="{{ $date ?: now()->toDateString() }}" required class="w-full rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Jam Masuk *</label>
+                        <input type="time" name="check_in_time" value="08:00" required class="w-full rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Jam Pulang</label>
+                        <input type="time" name="check_out_time" value="17:00" class="w-full rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Logbook / Catatan Pekerjaan</label>
+                    <textarea name="logbook_note" rows="2" maxlength="2000" placeholder="Opsional: ringkasan pekerjaan hari itu..." class="w-full rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800 resize-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Keterangan / Alasan Admin</label>
+                    <input type="text" name="approval_note" maxlength="500" placeholder="Misal: Lupa absen / kendala perangkat saat jam masuk" class="w-full rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-slate-800 focus:bg-white focus:outline-none focus:border-blue-800">
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeManualAttendanceModal()" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-4 py-2.5 transition cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit" class="rounded-xl bg-[#0a1636] hover:bg-[#050b1c] text-white font-semibold px-5 py-2.5 transition cursor-pointer">
+                        Simpan Kehadiran
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+@endpush
+
+@push('scripts')
+<script>
+    function openManualAttendanceModal() {
+        document.getElementById('manualAttendanceModal')?.classList.remove('hidden');
+    }
+    function closeManualAttendanceModal() {
+        document.getElementById('manualAttendanceModal')?.classList.add('hidden');
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        if (new URLSearchParams(window.location.search).get('add_manual') === '1') {
+            openManualAttendanceModal();
+        }
+    });
+</script>
+@endpush

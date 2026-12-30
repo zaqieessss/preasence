@@ -171,6 +171,7 @@
                 <a href="{{ route('admin.users.index') }}" class="px-3 py-1.5 rounded-lg whitespace-nowrap {{ request()->routeIs('admin.users.*') ? 'bg-[#0a132c] text-white' : 'text-slate-500' }}">Peserta</a>
                 <a href="{{ route('admin.reports.index') }}" class="px-3 py-1.5 rounded-lg whitespace-nowrap {{ request()->routeIs('admin.reports.*') ? 'bg-[#0a132c] text-white' : 'text-slate-500' }}">Laporan</a>
                 <a href="{{ route('admin.calendar.index') }}" class="px-3 py-1.5 rounded-lg whitespace-nowrap {{ request()->routeIs('admin.calendar.*') ? 'bg-[#0a132c] text-white' : 'text-slate-500' }}">Kalender</a>
+                <a href="{{ route('admin.notifications.index') }}" class="px-3 py-1.5 rounded-lg whitespace-nowrap {{ request()->routeIs('admin.notifications.*') ? 'bg-[#0a132c] text-white' : 'text-slate-500' }}">Notifikasi</a>
                 <a href="{{ route('admin.settings.index') }}" class="px-3 py-1.5 rounded-lg whitespace-nowrap {{ request()->routeIs('admin.settings.*') ? 'bg-[#0a132c] text-white' : 'text-slate-500' }}">Pengaturan</a>
             </div>
         </div>
@@ -410,6 +411,7 @@
 
         // Prevent accidental double-submit on non-GET forms
         document.addEventListener('submit', (e) => {
+            if (e.defaultPrevented) return;
             const form = e.target;
             if (!form || (form.method || 'GET').toUpperCase() === 'GET') return;
             if (form.dataset.confirmTitle && form.dataset.confirmed !== 'true') return;
@@ -437,9 +439,14 @@
         setInterval(() => {
             const el = document.getElementById('liveClockTime');
             if (!el) return;
-            const now = new Date();
-            const pad = (n) => String(n).padStart(2, '0');
-            el.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WIB`;
+            const wib = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Jakarta',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false,
+            }).format(new Date());
+            el.textContent = `${wib} WIB`;
         }, 1000);
 
         // Real-time Filter Auto-Submit for select/date/number (text search submits on Enter)
@@ -460,7 +467,7 @@
             let syncing = false;
 
             function isAdminBusy() {
-                const modalOpen = ['globalConfirmModal', 'editAttendanceTimesModal', 'calendarModal', 'deleteUserModal']
+                const modalOpen = ['globalConfirmModal', 'editAttendanceTimesModal', 'calendarModal', 'deleteUserModal', 'overtimeInspectModal', 'manualAttendanceModal']
                     .some((id) => {
                         const el = document.getElementById(id);
                         return el && !el.classList.contains('hidden');

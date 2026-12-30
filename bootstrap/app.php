@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active' => \App\Http\Middleware\EnsureActiveUser::class,
             'admin' => \App\Http\Middleware\EnsureAdminOrSupervisor::class,
+            'admin.only' => \App\Http\Middleware\EnsureAdminOnly::class,
             'worker' => \App\Http\Middleware\EnsureWorkerRole::class,
         ]);
     })

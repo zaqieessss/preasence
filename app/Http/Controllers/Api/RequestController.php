@@ -104,34 +104,43 @@ class RequestController extends Controller
         $startDate = Carbon::parse($validated['start_date'])->toDateString();
         $endDate = $isHalfDay ? $startDate : Carbon::parse($validated['end_date'])->toDateString();
 
-        $overlap = LeaveRequest::where('user_id', $request->user()->id)
-            ->where('status', '!=', 'rejected')
-            ->whereDate('start_date', '<=', $endDate)
-            ->whereDate('end_date', '>=', $startDate)
-            ->exists();
+        $attachmentPath = null;
+        $leave = DB::transaction(function () use ($request, $validated, $isHalfDay, $startDate, $endDate, &$attachmentPath): ?LeaveRequest {
+            User::whereKey($request->user()->id)->lockForUpdate()->first();
 
-        if ($overlap) {
+            $overlap = LeaveRequest::where('user_id', $request->user()->id)
+                ->where('status', '!=', 'rejected')
+                ->whereDate('start_date', '<=', $endDate)
+                ->whereDate('end_date', '>=', $startDate)
+                ->exists();
+
+            if ($overlap) {
+                return null;
+            }
+
+            $attachmentPath = $request->hasFile('attachment')
+                ? $request->file('attachment')->store('leave-attachments', 'public')
+                : null;
+
+            return LeaveRequest::create([
+                'user_id' => $request->user()->id,
+                'type' => $validated['type'],
+                'is_half_day' => $isHalfDay,
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'start_time' => $isHalfDay ? $validated['start_time'] : null,
+                'end_time' => $isHalfDay ? $validated['end_time'] : null,
+                'reason' => $validated['reason'],
+                'attachment_path' => $attachmentPath,
+                'status' => 'pending',
+            ]);
+        });
+
+        if (! $leave) {
             return response()->json([
                 'message' => 'Anda sudah memiliki pengajuan izin/sakit yang mencakup tanggal tersebut.',
             ], 422);
         }
-
-        $attachmentPath = $request->hasFile('attachment')
-            ? $request->file('attachment')->store('leave-attachments', 'public')
-            : null;
-
-        $leave = LeaveRequest::create([
-            'user_id' => $request->user()->id,
-            'type' => $validated['type'],
-            'is_half_day' => $isHalfDay,
-            'start_date' => $validated['start_date'],
-            'end_date' => $isHalfDay ? $validated['start_date'] : $validated['end_date'],
-            'start_time' => $isHalfDay ? $validated['start_time'] : null,
-            'end_time' => $isHalfDay ? $validated['end_time'] : null,
-            'reason' => $validated['reason'],
-            'attachment_path' => $attachmentPath,
-            'status' => 'pending',
-        ]);
 
         return response()->json([
             'message' => 'Pengajuan izin/sakit berhasil dikirim dan menunggu persetujuan Admin.',
@@ -251,31 +260,40 @@ class RequestController extends Controller
         ]);
 
         $dateStr = Carbon::parse($validated['date'])->toDateString();
-        $exists = OvertimeRequest::where('user_id', $user->id)
-            ->whereDate('date', $dateStr)
-            ->where('status', '!=', 'rejected')
-            ->exists();
 
-        if ($exists) {
+        $overtime = DB::transaction(function () use ($request, $user, $validated, $dateStr, $overtimeService): ?OvertimeRequest {
+            User::whereKey($user->id)->lockForUpdate()->first();
+
+            $exists = OvertimeRequest::where('user_id', $user->id)
+                ->whereDate('date', $dateStr)
+                ->where('status', '!=', 'rejected')
+                ->exists();
+
+            if ($exists) {
+                return null;
+            }
+
+            $attendance = Attendance::where('user_id', $user->id)->whereDate('date', $dateStr)->first();
+            $proofPath = $overtimeService->storeProofAttachment($request, 'proof_attachment');
+
+            return OvertimeRequest::create([
+                'user_id' => $user->id,
+                'attendance_id' => $attendance?->id,
+                'date' => $dateStr,
+                'start_time' => null,
+                'end_time' => $validated['end_time'].':00',
+                'overtime_minutes' => 0,
+                'reason' => $validated['reason'],
+                'supervisor_name' => $validated['supervisor_name'],
+                'proof_attachment' => $proofPath,
+                'proof_deadline_at' => now()->addDays(3)->endOfDay(),
+                'status' => 'pending',
+            ]);
+        });
+
+        if (! $overtime) {
             return response()->json(['message' => 'Anda sudah memiliki pengajuan lembur pada tanggal tersebut.'], 422);
         }
-
-        $attendance = Attendance::where('user_id', $user->id)->whereDate('date', $dateStr)->first();
-        $proofPath = $overtimeService->storeProofAttachment($request, 'proof_attachment');
-
-        $overtime = OvertimeRequest::create([
-            'user_id' => $user->id,
-            'attendance_id' => $attendance?->id,
-            'date' => $dateStr,
-            'start_time' => null,
-            'end_time' => $validated['end_time'].':00',
-            'overtime_minutes' => 0,
-            'reason' => $validated['reason'],
-            'supervisor_name' => $validated['supervisor_name'],
-            'proof_attachment' => $proofPath,
-            'proof_deadline_at' => now()->addDays(3)->endOfDay(),
-            'status' => 'pending',
-        ]);
 
         return response()->json([
             'message' => 'Pengajuan lembur berhasil dikirim.',

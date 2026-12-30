@@ -26,18 +26,29 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('auth-otp', function (Request $request) {
-            return Limit::perMinutes(5, 5)->by($request->path().'|'.$request->ip());
+            $limits = [
+                Limit::perMinutes(5, 5)->by($request->path().'|'.$request->ip()),
+            ];
+
+            $email = strtolower(trim((string) $request->input('email')));
+            if ($email !== '') {
+                $limits[] = Limit::perMinutes(10, 5)->by($request->path().'|email:'.$email);
+            }
+
+            return $limits;
         });
 
         View::composer('layouts.admin', function ($view): void {
             $pendingCheckins = Attendance::where('approval_status', 'pending')->count();
+            $pendingCheckouts = Attendance::whereNotNull('check_out_at')->where('checkout_approval_status', 'pending')->count();
             $pendingLeaves = LeaveRequest::where('status', 'pending')->count();
             $pendingCorrections = AttendanceCorrection::where('status', 'pending')->count();
             $pendingOvertimes = OvertimeRequest::where('status', 'pending')->count();
 
             $view->with([
-                'navPendingCount' => $pendingCheckins + $pendingLeaves + $pendingCorrections + $pendingOvertimes,
+                'navPendingCount' => $pendingCheckins + $pendingCheckouts + $pendingLeaves + $pendingCorrections + $pendingOvertimes,
                 'navPendingCheckins' => $pendingCheckins,
+                'navPendingCheckouts' => $pendingCheckouts,
                 'navPendingLeaves' => $pendingLeaves,
                 'navPendingCorrections' => $pendingCorrections,
                 'navPendingOvertimes' => $pendingOvertimes,

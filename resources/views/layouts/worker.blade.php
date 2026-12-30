@@ -178,6 +178,7 @@
         });
 
         document.addEventListener('submit', (e) => {
+            if (e.defaultPrevented) return;
             const form = e.target;
             if (!form || (form.method || 'GET').toUpperCase() === 'GET') return;
             if (form.dataset.submitting === 'true') {

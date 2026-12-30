@@ -38,17 +38,30 @@
 
             <a
                 href="{{ route('admin.users.index') }}"
-                class="inline-flex items-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-semibold px-5 py-3 transition"
+                class="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-semibold px-5 py-3 transition"
             >
-                Data Peserta
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+                </svg>
+                <span>Data Peserta</span>
+            </a>
+
+            <a
+                href="{{ route('admin.attendances.index', ['add_manual' => 1]) }}"
+                class="inline-flex items-center gap-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/25 text-emerald-100 text-xs font-semibold px-4 py-3 transition"
+            >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+                <span>Input Kehadiran</span>
             </a>
         </div>
     </section>
 
-    <!-- Row 2: 4 Compact Attendance Pulse Cards -->
+    <!-- Row 2: 4 Interactive Attendance Pulse Cards with Progress & Quick Links -->
     <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <!-- Pulse 1: Hadir Hari Ini + Progress -->
-        <div class="relative overflow-hidden bg-white rounded-2xl border border-blue-100/80 border-t-2 border-t-blue-600 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+        <a href="{{ route('admin.attendances.index') }}" class="group relative overflow-hidden bg-white rounded-2xl border border-blue-100/80 border-t-2 border-t-blue-600 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-blue-200 transition block">
             @if ($seasonalTheme)
                 <div class="pointer-events-none absolute bottom-2 right-2.5 opacity-85 -rotate-6">
                     @include('partials.seasonal-icon', ['name' => $seasonalMeta['kpi_icons'][0], 'class' => 'w-7 h-7'])
@@ -56,19 +69,23 @@
             @endif
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>Hadir WFO Hari Ini</span>
-                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 font-bold">{{ $attendancePct }}%</span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 font-bold tabular-nums">{{ $attendancePct }}%</span>
             </div>
             <div class="mt-3 flex items-baseline gap-2">
-                <span class="text-3xl font-extrabold text-slate-900">{{ $presentCount }}</span>
+                <span class="text-3xl font-extrabold text-slate-900 tabular-nums">{{ $presentCount }}</span>
                 <span class="text-xs font-medium text-slate-400">dari {{ $totalParticipants }} peserta aktif</span>
             </div>
-            <div class="mt-3 text-[11px] text-slate-500">
-                PKL, Magang Hub &amp; Freelancer
+            <div class="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-blue-600 transition-all" style="width: {{ min(100, $attendancePct) }}%"></div>
             </div>
-        </div>
+            <div class="mt-2.5 text-[11px] text-slate-500 flex items-center justify-between">
+                <span>PKL, Magang Hub &amp; Freelancer</span>
+                <span class="text-blue-700 font-semibold opacity-0 group-hover:opacity-100 transition">Detail &rarr;</span>
+            </div>
+        </a>
 
         <!-- Pulse 2: Masuk Tepat Waktu -->
-        <div class="relative overflow-hidden bg-white rounded-2xl border border-emerald-100/80 border-t-2 border-t-emerald-500 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+        <a href="{{ route('admin.attendances.index', ['status' => 'on_time']) }}" class="group relative overflow-hidden bg-white rounded-2xl border border-emerald-100/80 border-t-2 border-t-emerald-500 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-emerald-200 transition block">
             @if ($seasonalTheme)
                 <div class="pointer-events-none absolute bottom-2 right-2.5 opacity-85 rotate-6">
                     @include('partials.seasonal-icon', ['name' => $seasonalMeta['kpi_icons'][1], 'class' => 'w-7 h-7'])
@@ -76,19 +93,23 @@
             @endif
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>Masuk Tepat Waktu</span>
-                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">{{ $onTimePct }}%</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold tabular-nums">{{ $onTimePct }}%</span>
             </div>
             <div class="mt-3 flex items-baseline gap-2">
-                <span class="text-3xl font-extrabold text-slate-900">{{ $pureOnTimeToday }}</span>
+                <span class="text-3xl font-extrabold text-slate-900 tabular-nums">{{ $pureOnTimeToday }}</span>
                 <span class="text-xs font-medium text-slate-400">peserta tepat waktu</span>
             </div>
-            <div class="mt-3 text-[11px] text-slate-500">
-                Check-in &le; {{ substr($defaultPolicy?->start_time ?? '08:00:00', 0, 5) }} WIB
+            <div class="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: {{ min(100, $onTimePct) }}%"></div>
             </div>
-        </div>
+            <div class="mt-2.5 text-[11px] text-slate-500 flex items-center justify-between">
+                <span>Check-in &le; {{ substr($defaultPolicy?->start_time ?? '08:00:00', 0, 5) }} WIB</span>
+                <span class="text-emerald-700 font-semibold opacity-0 group-hover:opacity-100 transition">Filter &rarr;</span>
+            </div>
+        </a>
 
         <!-- Pulse 3: Terlambat & Belum Absen -->
-        <div class="relative overflow-hidden bg-white rounded-2xl border border-amber-100/80 border-t-2 border-t-amber-500 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+        <a href="{{ route('admin.attendances.index', ['status' => 'late']) }}" class="group relative overflow-hidden bg-white rounded-2xl border border-amber-100/80 border-t-2 border-t-amber-500 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-amber-200 transition block">
             @if ($seasonalTheme)
                 <div class="pointer-events-none absolute bottom-2 right-2.5 opacity-85">
                     @include('partials.seasonal-icon', ['name' => $seasonalMeta['kpi_icons'][2], 'class' => 'w-7 h-7'])
@@ -102,22 +123,23 @@
             </div>
             <div class="mt-3 flex items-baseline gap-3">
                 <div>
-                    <span class="text-3xl font-extrabold text-amber-600">{{ $lateCount }}</span>
+                    <span class="text-3xl font-extrabold text-amber-600 tabular-nums">{{ $lateCount }}</span>
                     <span class="text-xs text-slate-400 ml-1">telat</span>
                 </div>
                 <span class="text-slate-200">/</span>
                 <div>
-                    <span class="text-3xl font-extrabold text-rose-600">{{ $missingCount }}</span>
+                    <span class="text-3xl font-extrabold text-rose-600 tabular-nums">{{ $missingCount }}</span>
                     <span class="text-xs text-slate-400 ml-1">belum</span>
                 </div>
             </div>
-            <div class="mt-3 text-[11px] text-slate-500">
-                Rata-rata telat: <strong class="text-slate-800">{{ $avgLateMinutes }} menit</strong> &middot; Izin: <strong>{{ $leaveCount }}</strong>
+            <div class="mt-4 text-[11px] text-slate-500 flex items-center justify-between">
+                <span>Rata-rata telat: <strong class="text-slate-800">{{ $avgLateMinutes }} mnt</strong> &middot; Izin: <strong>{{ $leaveCount }}</strong></span>
+                <span class="text-amber-700 font-semibold opacity-0 group-hover:opacity-100 transition">Cek &rarr;</span>
             </div>
-        </div>
+        </a>
 
         <!-- Pulse 4: Antrean Persetujuan -->
-        <div class="relative overflow-hidden bg-white rounded-2xl border border-indigo-100/80 border-t-2 border-t-indigo-500 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+        <a href="{{ route('admin.approvals.index') }}" class="group relative overflow-hidden bg-white rounded-2xl border border-indigo-100/80 border-t-2 border-t-indigo-500 p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:shadow-md hover:border-indigo-200 transition block">
             @if ($seasonalTheme)
                 <div class="pointer-events-none absolute bottom-2 right-2.5 opacity-85">
                     @include('partials.seasonal-icon', ['name' => $seasonalMeta['kpi_icons'][3], 'class' => 'w-7 h-7'])
@@ -125,20 +147,22 @@
             @endif
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>Menunggu Persetujuan</span>
-                <a href="{{ route('admin.approvals.index') }}" class="text-blue-700 hover:underline font-semibold">Kelola →</a>
+                <span class="text-blue-700 group-hover:underline font-semibold">Kelola →</span>
             </div>
             <div class="mt-3 flex items-baseline gap-2">
-                <span class="text-3xl font-extrabold text-blue-800">{{ $pendingCheckinsCount + $pendingLeavesCount + $pendingCorrectionsCount }}</span>
+                <span class="text-3xl font-extrabold text-blue-800 tabular-nums">{{ $pendingCheckinsCount + $pendingCheckoutsCount + $pendingLeavesCount + $pendingCorrectionsCount }}</span>
                 <span class="text-xs font-medium text-slate-400">permintaan pending</span>
             </div>
-            <div class="mt-3 flex items-center gap-2 text-[11px] text-slate-500 truncate">
-                <span><strong>{{ $pendingCheckinsCount }}</strong> check-in</span>
+            <div class="mt-4 flex items-center gap-2 text-[11px] text-slate-500 truncate">
+                <span><strong>{{ $pendingCheckinsCount }}</strong> in</span>
+                <span>&middot;</span>
+                <span><strong>{{ $pendingCheckoutsCount }}</strong> out</span>
                 <span>&middot;</span>
                 <span><strong>{{ $pendingLeavesCount }}</strong> izin</span>
                 <span>&middot;</span>
                 <span><strong>{{ $pendingCorrectionsCount }}</strong> koreksi</span>
             </div>
-        </div>
+        </a>
     </section>
 
     <!-- Row 3: Stacked Discipline Chart + Interactive Quick Approval & Missing List -->
@@ -209,10 +233,6 @@
                                     <input type="hidden" name="decision" value="approved">
                                     <button
                                         type="submit"
-                                        data-confirm-title="Approve Check-in?"
-                                        data-confirm-message="Setujui check-in {{ $item->user->name }}? Keputusan ini bersifat final dan tidak dapat diubah lagi."
-                                        data-confirm-label="Ya, Approve"
-                                        data-confirm-tone="primary"
                                         class="rounded-lg bg-[#0a1636] hover:bg-[#050b1c] text-white text-[11px] font-semibold px-3 py-1.5 transition cursor-pointer"
                                     >
                                         Approve

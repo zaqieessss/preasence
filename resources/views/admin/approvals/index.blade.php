@@ -9,6 +9,9 @@
             <a href="{{ route('admin.approvals.index', ['tab' => 'checkins', 'status' => $status]) }}" class="px-5 py-2 rounded-xl text-xs font-semibold transition {{ $tab === 'checkins' ? 'bg-[#0a1636] text-white shadow-sm' : 'text-slate-500 hover:text-blue-900' }}">
                 Approve Check-in ({{ $pendingCheckinsCount }})
             </a>
+            <a href="{{ route('admin.approvals.index', ['tab' => 'checkouts', 'status' => $status]) }}" class="px-5 py-2 rounded-xl text-xs font-semibold transition {{ $tab === 'checkouts' ? 'bg-[#0a1636] text-white shadow-sm' : 'text-slate-500 hover:text-blue-900' }}">
+                Approve Check-out ({{ $pendingCheckoutsCount }})
+            </a>
             <a href="{{ route('admin.approvals.index', ['tab' => 'leaves', 'status' => $status]) }}" class="px-5 py-2 rounded-xl text-xs font-semibold transition {{ $tab === 'leaves' ? 'bg-[#0a1636] text-white shadow-sm' : 'text-slate-500 hover:text-blue-900' }}">
                 Izin / Sakit ({{ $pendingLeavesCount }})
             </a>
@@ -42,6 +45,7 @@
     @php
         $hasPendingInTab = match ($tab) {
             'checkins' => $checkins->contains('approval_status', 'pending'),
+            'checkouts' => $checkouts->contains('checkout_approval_status', 'pending'),
             'leaves' => $leaveRequests->contains('status', 'pending'),
             'overtime' => $overtimeRequests->contains('status', 'pending'),
             default => $corrections->contains('status', 'pending'),
@@ -152,10 +156,6 @@
                                 <input type="hidden" name="decision" value="approved">
                                 <button
                                     type="submit"
-                                    data-confirm-title="Approve Check-in?"
-                                    data-confirm-message="Setujui check-in {{ $checkin->user->name }}? Keputusan ini bersifat final."
-                                    data-confirm-label="Ya, Approve"
-                                    data-confirm-tone="primary"
                                     class="rounded-full bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold px-5 py-2.5 shadow-sm transition cursor-pointer"
                                 >
                                     Approve Check-in
@@ -185,6 +185,98 @@
                 </div>
             @empty
                 <div class="py-10 text-center text-xs text-slate-400">Tidak ada check-in yang menunggu persetujuan saat ini.</div>
+            @endforelse
+        </div>
+    @elseif ($tab === 'checkouts')
+        <div class="flex-1 bg-white rounded-2xl border border-slate-200/65 p-6 shadow-[0_1px_6px_rgba(15,23,42,0.03)] space-y-4">
+            @forelse ($checkouts as $checkout)
+                @php
+                    $coStatus = $checkout->checkout_approval_status ?? 'pending';
+                @endphp
+                <div class="rounded-3xl bg-slate-50/80 border border-slate-200/60 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div class="flex items-start gap-4">
+                        @if ($coStatus === 'pending')
+                            <input
+                                type="checkbox"
+                                value="{{ $checkout->id }}"
+                                class="bulk-item-checkbox mt-5 w-4 h-4 rounded border-slate-300 text-[#0a1636] focus:ring-blue-800 cursor-pointer shrink-0"
+                                aria-label="Pilih {{ $checkout->user->name }}"
+                            >
+                        @endif
+                        <div class="w-16 h-16 rounded-2xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200/80">
+                            @if ($checkout->check_out_photo)
+                                <img src="{{ asset('storage/'.$checkout->check_out_photo) }}" alt="Selfie Check-out" class="w-full h-full object-cover">
+                            @else
+                                <div class="w-full h-full flex items-center justify-center text-xs font-bold text-slate-400">NO IMG</div>
+                            @endif
+                        </div>
+
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <span class="font-bold text-sm text-slate-900">{{ $checkout->user->name }}</span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase bg-blue-100 text-blue-900">
+                                    {{ $checkout->user->role === 'magang' ? 'Magang Hub' : $checkout->user->role }}
+                                </span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ $coStatus === 'approved' ? 'bg-emerald-100 text-emerald-700' : ($coStatus === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700') }}">
+                                    {{ $coStatus === 'approved' ? 'Disetujui' : ($coStatus === 'rejected' ? 'Ditolak' : 'Menunggu') }}
+                                </span>
+                            </div>
+
+                            <div class="text-xs text-slate-500 mt-1">
+                                {{ $checkout->date->translatedFormat('l, d M Y') }}
+                                &bull; Check-out: <strong class="font-mono">{{ $checkout->check_out_at?->format('H:i') }} WIB</strong>
+                                @if ($checkout->work_duration_minutes !== null)
+                                    &bull; Durasi: <strong>{{ intdiv($checkout->work_duration_minutes, 60) }}j {{ $checkout->work_duration_minutes % 60 }}m</strong>
+                                @endif
+                            </div>
+
+                            @if ($checkout->logbook_note)
+                                <div class="text-[11px] text-slate-600 mt-1 line-clamp-2">
+                                    Logbook: {{ $checkout->logbook_note }}
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        <a href="{{ route('admin.attendances.show', $checkout) }}" class="rounded-full bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold px-4 py-2.5 transition">
+                            Periksa Foto &amp; GPS
+                        </a>
+                        @if ($coStatus === 'pending')
+                            <form method="POST" action="{{ route('admin.approvals.checkouts.review', $checkout) }}">
+                                @csrf
+                                <input type="hidden" name="decision" value="approved">
+                                <button
+                                    type="submit"
+                                    class="rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-5 py-2.5 shadow-sm transition cursor-pointer"
+                                >
+                                    Approve Check-out
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ route('admin.approvals.checkouts.review', $checkout) }}">
+                                @csrf
+                                <input type="hidden" name="decision" value="rejected">
+                                <button
+                                    type="submit"
+                                    data-confirm-title="Tolak Check-out?"
+                                    data-confirm-message="Tolak check-out {{ $checkout->user->name }}?"
+                                    data-confirm-label="Ya, Tolak"
+                                    data-confirm-tone="danger"
+                                    class="rounded-full bg-white hover:bg-rose-50 text-rose-600 text-xs font-semibold px-4 py-2.5 shadow-sm transition cursor-pointer"
+                                >
+                                    Tolak
+                                </button>
+                            </form>
+                        @elseif ($checkout->checkoutApprover)
+                            <div class="text-[11px] text-slate-400 text-right shrink-0">
+                                Oleh {{ $checkout->checkoutApprover->name }}<br>
+                                {{ $checkout->checkout_approved_at?->format('d M H:i') }}
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <div class="py-10 text-center text-xs text-slate-400">Tidak ada check-out yang menunggu persetujuan saat ini.</div>
             @endforelse
         </div>
     @elseif ($tab === 'leaves')
@@ -453,12 +545,35 @@
                         </div>
                     </div>
 
+                    @php
+                        $inspectPayload = [
+                            'name' => $ot->user->name,
+                            'date' => $ot->date->translatedFormat('l, d M Y'),
+                            'supervisor' => $ot->supervisor_name,
+                            'reason' => $ot->reason,
+                            'proof_url' => $ot->proof_attachment ? asset('storage/'.$ot->proof_attachment) : null,
+                            'proof_is_pdf' => $ot->proof_attachment ? str_ends_with(strtolower($ot->proof_attachment), '.pdf') : false,
+                            'proof_expired' => $ot->isProofExpired(),
+                            'proof_days_remaining' => $ot->proofDaysRemaining() ?? 3,
+                            'in_photo' => $ot->check_in_photo ? asset('storage/'.$ot->check_in_photo) : null,
+                            'in_time' => $ot->check_in_at?->format('H:i') ? $ot->check_in_at->format('H:i').' WIB' : null,
+                            'in_lat' => $ot->check_in_lat,
+                            'in_lng' => $ot->check_in_lng,
+                            'out_photo' => $ot->check_out_photo ? asset('storage/'.$ot->check_out_photo) : null,
+                            'out_time' => $ot->check_out_at?->format('H:i') ? $ot->check_out_at->format('H:i').' WIB' : null,
+                            'out_lat' => $ot->check_out_lat,
+                            'out_lng' => $ot->check_out_lng,
+                            'attendance_url' => $ot->attendance ? route('admin.attendances.show', $ot->attendance) : null,
+                        ];
+                    @endphp
                     <div class="flex items-center gap-2 shrink-0">
-                        @if ($ot->attendance)
-                            <a href="{{ route('admin.attendances.show', $ot->attendance) }}" class="rounded-full bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold px-4 py-2.5 transition">
-                                Periksa Foto &amp; GPS
-                            </a>
-                        @endif
+                        <button
+                            type="button"
+                            onclick='openOvertimeInspectModal(@json($inspectPayload))'
+                            class="rounded-full bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold px-4 py-2.5 transition cursor-pointer"
+                        >
+                            Periksa Bukti, Foto &amp; GPS
+                        </button>
 
                         @if ($ot->status === 'pending')
                             @if ($ot->proof_attachment)
@@ -510,6 +625,68 @@
     @include('admin.attendances._edit_times_modal')
 @endsection
 
+@push('modals')
+    <div id="overtimeInspectModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-3xl bg-white rounded-3xl border border-slate-200/80 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
+                <div>
+                    <h3 id="otInspectTitle" class="text-sm font-bold text-slate-900">Bukti, Foto &amp; GPS Lembur</h3>
+                    <p id="otInspectSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closeOvertimeInspectModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer" aria-label="Tutup">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto clean-scroll space-y-5 text-xs">
+                <div class="rounded-2xl bg-slate-50 border border-slate-200/70 p-3.5">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Alasan Lembur</div>
+                    <p id="otInspectReason" class="text-xs text-slate-800 mt-1 leading-relaxed"></p>
+                </div>
+
+                <!-- Bukti Surat / Chat WA Izin Lembur -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-800">Bukti Chat WA / Surat Izin Atasan</span>
+                        <a id="otProofOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-[11px] font-semibold text-emerald-700 hover:underline">Buka File Asli &rarr;</a>
+                    </div>
+                    <div id="otProofBox" class="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 flex items-center justify-center min-h-[140px]"></div>
+                </div>
+
+                <!-- Foto & GPS Mulai / Selesai Lembur -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">Mulai Lembur</span>
+                            <span id="otInTime" class="font-mono font-bold text-slate-700">-</span>
+                        </div>
+                        <div id="otInPhotoBox" class="rounded-xl bg-slate-50 border border-slate-200/70 aspect-[4/3] overflow-hidden flex items-center justify-center text-slate-400 text-[11px]"></div>
+                        <div id="otInGpsBox" class="text-[11px] text-slate-500"></div>
+                    </div>
+
+                    <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">Selesai Lembur</span>
+                            <span id="otOutTime" class="font-mono font-bold text-slate-700">-</span>
+                        </div>
+                        <div id="otOutPhotoBox" class="rounded-xl bg-slate-50 border border-slate-200/70 aspect-[4/3] overflow-hidden flex items-center justify-center text-slate-400 text-[11px]"></div>
+                        <div id="otOutGpsBox" class="text-[11px] text-slate-500"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
+                <a id="otAttendanceLink" href="#" class="hidden text-xs font-semibold text-blue-700 hover:underline">Lihat Presensi Reguler Hari Ini &rarr;</a>
+                <button type="button" onclick="closeOvertimeInspectModal()" class="ml-auto rounded-xl bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold px-4 py-2 transition cursor-pointer">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+@endpush
+
 @push('scripts')
 <script>
     const selectAllEl = document.getElementById('selectAllPending');
@@ -530,15 +707,13 @@
         }
     }
 
-    selectAllEl?.addEventListener('change', (e) => {
-        itemCheckboxes().forEach((cb) => {
-            cb.checked = e.target.checked;
-        });
-        syncBulkToolbar();
-    });
-
     document.addEventListener('change', (e) => {
-        if (e.target.classList.contains('bulk-item-checkbox')) {
+        if (e.target.id === 'selectAllPending') {
+            itemCheckboxes().forEach((cb) => {
+                cb.checked = e.target.checked;
+            });
+            syncBulkToolbar();
+        } else if (e.target.classList.contains('bulk-item-checkbox')) {
             syncBulkToolbar();
         }
     });
@@ -571,6 +746,101 @@
             form,
             button: null,
         });
+    }
+
+    function renderOtPhoto(boxId, gpsId, photoUrl, lat, lng, emptyText) {
+        const box = document.getElementById(boxId);
+        const gpsBox = document.getElementById(gpsId);
+        if (box) {
+            box.innerHTML = '';
+            if (photoUrl) {
+                const a = document.createElement('a');
+                a.href = photoUrl;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.className = 'w-full h-full block';
+                const img = document.createElement('img');
+                img.src = photoUrl;
+                img.alt = 'Foto Lembur';
+                img.className = 'w-full h-full object-cover';
+                a.appendChild(img);
+                box.appendChild(a);
+            } else {
+                box.textContent = emptyText;
+            }
+        }
+        if (gpsBox) {
+            gpsBox.innerHTML = '';
+            if (lat !== null && lng !== null && lat !== undefined && lng !== undefined) {
+                const latStr = Number(lat).toFixed(5);
+                const lngStr = Number(lng).toFixed(5);
+                const link = document.createElement('a');
+                link.href = `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.className = 'font-semibold text-blue-700 hover:underline';
+                link.textContent = `GPS: ${latStr}, ${lngStr} (Buka Maps)`;
+                gpsBox.appendChild(link);
+            } else {
+                gpsBox.textContent = 'GPS belum tercatat';
+            }
+        }
+    }
+
+    function openOvertimeInspectModal(data) {
+        document.getElementById('otInspectTitle').textContent = `Bukti, Foto & GPS Lembur — ${data.name || ''}`;
+        document.getElementById('otInspectSubtitle').textContent = `${data.date || ''}${data.supervisor ? ' • Atasan: ' + data.supervisor : ''}`;
+        document.getElementById('otInspectReason').textContent = data.reason || '-';
+        document.getElementById('otInTime').textContent = data.in_time || '-';
+        document.getElementById('otOutTime').textContent = data.out_time || '-';
+
+        const proofLink = document.getElementById('otProofOpenLink');
+        const proofBox = document.getElementById('otProofBox');
+        proofBox.innerHTML = '';
+        if (data.proof_url) {
+            proofLink.href = data.proof_url;
+            proofLink.classList.remove('hidden');
+            if (data.proof_is_pdf) {
+                const pdfBtn = document.createElement('a');
+                pdfBtn.href = data.proof_url;
+                pdfBtn.target = '_blank';
+                pdfBtn.rel = 'noopener noreferrer';
+                pdfBtn.className = 'inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2.5 transition';
+                pdfBtn.textContent = 'Buka Dokumen PDF Bukti Lembur';
+                proofBox.appendChild(pdfBtn);
+            } else {
+                const img = document.createElement('img');
+                img.src = data.proof_url;
+                img.alt = 'Bukti Izin Lembur';
+                img.className = 'max-h-72 rounded-xl object-contain mx-auto';
+                proofBox.appendChild(img);
+            }
+        } else {
+            proofLink.classList.add('hidden');
+            const span = document.createElement('span');
+            span.className = data.proof_expired ? 'font-semibold text-rose-600' : 'font-semibold text-amber-600';
+            span.textContent = data.proof_expired
+                ? 'Bukti WA / surat izin belum diunggah (melewati batas 3 hari).'
+                : `Menunggu bukti WA / surat izin diunggah (sisa ${data.proof_days_remaining} hari).`;
+            proofBox.appendChild(span);
+        }
+
+        renderOtPhoto('otInPhotoBox', 'otInGpsBox', data.in_photo, data.in_lat, data.in_lng, 'Belum ada foto mulai lembur');
+        renderOtPhoto('otOutPhotoBox', 'otOutGpsBox', data.out_photo, data.out_lat, data.out_lng, 'Belum ada foto selesai lembur');
+
+        const attLink = document.getElementById('otAttendanceLink');
+        if (data.attendance_url) {
+            attLink.href = data.attendance_url;
+            attLink.classList.remove('hidden');
+        } else {
+            attLink.classList.add('hidden');
+        }
+
+        document.getElementById('overtimeInspectModal').classList.remove('hidden');
+    }
+
+    function closeOvertimeInspectModal() {
+        document.getElementById('overtimeInspectModal')?.classList.add('hidden');
     }
 </script>
 @endpush

@@ -35,6 +35,10 @@ class ProfileController extends Controller
 
         $user->update($data);
 
+        if (! empty($validated['new_password'])) {
+            $user->tokens()->delete();
+        }
+
         return back()->with('success', 'Profil Anda berhasil diperbarui.');
     }
 }

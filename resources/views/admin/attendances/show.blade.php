@@ -189,10 +189,6 @@
                             type="submit"
                             name="decision"
                             value="approved"
-                            data-confirm-title="Approve Check-in?"
-                            data-confirm-message="Setujui check-in {{ $attendance->user->name }}? Setelah disetujui, status akan dikunci."
-                            data-confirm-label="Ya, Approve"
-                            data-confirm-tone="primary"
                             class="flex-1 rounded-xl bg-[#0a1636] hover:bg-[#050b1c] text-white text-xs font-semibold py-2.5 transition cursor-pointer"
                         >
                             Approve Check-in
@@ -386,6 +382,39 @@
                     </p>
                 </div>
 
+                @if ($attendance->check_out_at)
+                    @php
+                        $coApprovalStatus = $attendance->checkout_approval_status ?? 'pending';
+                    @endphp
+                    <div class="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Approval Check-out</span>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ $coApprovalStatus === 'approved' ? 'bg-emerald-100 text-emerald-700' : ($coApprovalStatus === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700') }}">
+                                {{ $coApprovalStatus === 'approved' ? 'Disetujui' : ($coApprovalStatus === 'rejected' ? 'Ditolak' : 'Menunggu') }}
+                            </span>
+                        </div>
+                        @if ($coApprovalStatus === 'pending')
+                            <form method="POST" action="{{ route('admin.approvals.checkouts.review', $attendance) }}" class="flex flex-wrap items-center gap-2.5">
+                                @csrf
+                                <input type="text" name="approval_note" placeholder="Catatan verifikasi check-out (opsional)" class="flex-1 min-w-[180px] rounded-xl bg-white border border-slate-200/80 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-blue-800">
+                                <button type="submit" name="decision" value="approved" class="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2 transition cursor-pointer">
+                                    Approve Check-out
+                                </button>
+                                <button type="submit" name="decision" value="rejected" data-confirm-title="Tolak Check-out?" data-confirm-message="Tolak check-out {{ $attendance->user->name }}?" data-confirm-label="Ya, Tolak" data-confirm-tone="danger" class="rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold px-3.5 py-2 transition cursor-pointer">
+                                    Tolak
+                                </button>
+                            </form>
+                        @elseif ($attendance->checkoutApprover)
+                            <div class="text-[11px] text-slate-500">
+                                Diverifikasi oleh <strong class="text-slate-700">{{ $attendance->checkoutApprover->name }}</strong> pada {{ $attendance->checkout_approved_at?->translatedFormat('d M Y, H:i') }} WIB
+                                @if ($attendance->checkout_approval_note)
+                                    &mdash; "{{ $attendance->checkout_approval_note }}"
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                @endif
+
                 @if ($attendance->overtimeRequest)
                     @php $ot = $attendance->overtimeRequest; @endphp
                     <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-4">
@@ -446,7 +475,7 @@
             fillColor: '#2563eb',
             fillOpacity: 1,
             weight: 2
-        }).addTo(map).bindPopup(@json($office?->name ?? 'Kantor Pusat'));
+        }).addTo(map).bindPopup(document.createTextNode(@json($office?->name ?? 'Kantor Pusat')));
 
         // Check-in Marker
         if (checkInLat !== null && checkInLng !== null) {
@@ -456,7 +485,7 @@
                 fillColor: @json($isWithinRadius ? '#10b981' : '#ef4444'),
                 fillOpacity: 1,
                 weight: 2.5
-            }).addTo(map).bindPopup(@json('Check-in: '.$attendance->user->name.' ('.($attendance->check_in_at?->format('H:i') ?? '-').')')).openPopup();
+            }).addTo(map).bindPopup(document.createTextNode(@json('Check-in: '.$attendance->user->name.' ('.($attendance->check_in_at?->format('H:i') ?? '-').')'))).openPopup();
         }
 
         // Check-out Marker

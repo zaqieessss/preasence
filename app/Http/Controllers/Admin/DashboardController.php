@@ -108,6 +108,7 @@ class DashboardController extends Controller
             ->get();
 
         $pendingCheckinsCount = Attendance::where('approval_status', 'pending')->count();
+        $pendingCheckoutsCount = Attendance::whereNotNull('check_out_at')->where('checkout_approval_status', 'pending')->count();
         $pendingLeavesCount = LeaveRequest::where('status', 'pending')->count();
         $pendingCorrectionsCount = AttendanceCorrection::where('status', 'pending')->count();
 
@@ -137,6 +138,7 @@ class DashboardController extends Controller
             'defaultPolicy' => $defaultPolicy,
             'pendingCheckinsList' => $pendingCheckinsList,
             'pendingCheckinsCount' => $pendingCheckinsCount,
+            'pendingCheckoutsCount' => $pendingCheckoutsCount,
             'pendingLeavesCount' => $pendingLeavesCount,
             'pendingCorrectionsCount' => $pendingCorrectionsCount,
             'todayAttendances' => $todayAttendances->take(6),

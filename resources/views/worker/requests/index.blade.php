@@ -166,20 +166,21 @@
             </div>
 
             <script>
-                document.addEventListener('DOMContentLoaded', function () {
-                    const typeSelect = document.getElementById('leaveTypeSelect');
-                    const sickNote = document.getElementById('sickAttachmentNote');
-                    const halfDayRadios = document.querySelectorAll('input[name="is_half_day"]');
-                    const leaveDateGrid = document.getElementById('leaveDateGrid');
-                    const startDateLabel = document.getElementById('startDateLabel');
-                    const endDateWrapper = document.getElementById('endDateWrapper');
-                    const leaveStartDate = document.getElementById('leaveStartDate');
-                    const leaveEndDate = document.getElementById('leaveEndDate');
-                    const halfDayTimeGrid = document.getElementById('halfDayTimeGrid');
-                    const leaveStartTime = document.getElementById('leaveStartTime');
-                    const leaveEndTime = document.getElementById('leaveEndTime');
-
+                (function () {
                     function syncLeaveForm() {
+                        const typeSelect = document.getElementById('leaveTypeSelect');
+                        const sickNote = document.getElementById('sickAttachmentNote');
+                        const leaveDateGrid = document.getElementById('leaveDateGrid');
+                        const startDateLabel = document.getElementById('startDateLabel');
+                        const endDateWrapper = document.getElementById('endDateWrapper');
+                        const leaveStartDate = document.getElementById('leaveStartDate');
+                        const leaveEndDate = document.getElementById('leaveEndDate');
+                        const halfDayTimeGrid = document.getElementById('halfDayTimeGrid');
+                        const leaveStartTime = document.getElementById('leaveStartTime');
+                        const leaveEndTime = document.getElementById('leaveEndTime');
+
+                        if (!leaveDateGrid || !leaveStartDate || !leaveEndDate) return;
+
                         const isSick = typeSelect && typeSelect.value === 'sick';
                         if (sickNote) {
                             sickNote.classList.toggle('hidden', !isSick);
@@ -191,38 +192,39 @@
                         if (isHalfDay) {
                             leaveDateGrid.classList.remove('grid-cols-2');
                             leaveDateGrid.classList.add('grid-cols-1');
-                            startDateLabel.textContent = 'Tanggal Izin';
-                            endDateWrapper.classList.add('hidden');
+                            if (startDateLabel) startDateLabel.textContent = 'Tanggal Izin';
+                            endDateWrapper?.classList.add('hidden');
                             leaveEndDate.required = false;
                             leaveEndDate.value = leaveStartDate.value;
-                            halfDayTimeGrid.classList.remove('hidden');
-                            leaveStartTime.required = true;
-                            leaveEndTime.required = true;
+                            halfDayTimeGrid?.classList.remove('hidden');
+                            if (leaveStartTime) leaveStartTime.required = true;
+                            if (leaveEndTime) leaveEndTime.required = true;
                         } else {
                             leaveDateGrid.classList.remove('grid-cols-1');
                             leaveDateGrid.classList.add('grid-cols-2');
-                            startDateLabel.textContent = 'Tanggal Mulai';
-                            endDateWrapper.classList.remove('hidden');
+                            if (startDateLabel) startDateLabel.textContent = 'Tanggal Mulai';
+                            endDateWrapper?.classList.remove('hidden');
                             leaveEndDate.required = true;
-                            halfDayTimeGrid.classList.add('hidden');
-                            leaveStartTime.required = false;
-                            leaveEndTime.required = false;
+                            halfDayTimeGrid?.classList.add('hidden');
+                            if (leaveStartTime) leaveStartTime.required = false;
+                            if (leaveEndTime) leaveEndTime.required = false;
                         }
                     }
 
-                    if (typeSelect) typeSelect.addEventListener('change', syncLeaveForm);
-                    halfDayRadios.forEach(r => r.addEventListener('change', syncLeaveForm));
-                    if (leaveStartDate) {
-                        leaveStartDate.addEventListener('change', function () {
+                    document.addEventListener('change', function (e) {
+                        if (e.target.id === 'leaveTypeSelect' || e.target.name === 'is_half_day') {
+                            syncLeaveForm();
+                        } else if (e.target.id === 'leaveStartDate') {
                             const selected = document.querySelector('input[name="is_half_day"]:checked');
-                            if (selected && selected.value === '1') {
-                                leaveEndDate.value = leaveStartDate.value;
+                            const leaveEndDate = document.getElementById('leaveEndDate');
+                            if (selected && selected.value === '1' && leaveEndDate) {
+                                leaveEndDate.value = e.target.value;
                             }
-                        });
-                    }
+                        }
+                    });
 
-                    syncLeaveForm();
-                });
+                    document.addEventListener('DOMContentLoaded', syncLeaveForm);
+                })();
             </script>
         @elseif ($tab === 'corrections')
             <!-- Form Koreksi Absen -->

@@ -512,6 +512,11 @@
         const captureBtn = document.getElementById('captureBtn');
         if (!video) return;
 
+        if (activeStream) {
+            activeStream.getTracks().forEach((t) => t.stop());
+            activeStream = null;
+        }
+
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             video.classList.add('hidden');
             fallback?.classList.remove('hidden');

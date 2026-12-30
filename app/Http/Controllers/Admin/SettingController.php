@@ -42,8 +42,8 @@ class SettingController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'work_mode' => ['required', 'in:wfo'],
-            'start_time' => ['required'],
-            'end_time' => ['required'],
+            'start_time' => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'end_time' => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/', 'after:start_time'],
             'late_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:120'],
             'weekly_grace_quota' => ['required', 'integer', 'min:0', 'max:7'],
             'require_gps_radius' => ['nullable', 'boolean'],

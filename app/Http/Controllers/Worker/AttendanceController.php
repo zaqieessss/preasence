@@ -8,6 +8,7 @@ use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\OfficeLocation;
 use App\Models\OvertimeRequest;
+use App\Models\User;
 use App\Models\WorkPolicy;
 use App\Services\AttendancePeriodService;
 use App\Services\ImageCompressionService;
@@ -15,6 +16,7 @@ use App\Services\OvertimeWorkflowService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -67,11 +69,6 @@ class AttendanceController extends Controller
             'photo_data' => ['required', 'string'],
         ]);
 
-        $photoPath = $this->storeAttendancePhoto($validated['photo_data'], 'in');
-        if (! $photoPath) {
-            return back()->withErrors(['photo' => 'Foto selfie kamera wajib diambil langsung sebelum Check-in.']);
-        }
-
         $today = Carbon::today();
         $workingDays = $policy?->working_days ?? [1, 2, 3, 4, 5];
         $calendarEntry = Holiday::whereDate('date', $today)->first();
@@ -101,14 +98,6 @@ class AttendanceController extends Controller
             ]);
         }
 
-        $existing = Attendance::where('user_id', $user->id)
-            ->whereDate('date', $today)
-            ->first();
-
-        if ($existing && $existing->approval_status !== 'rejected') {
-            return back()->withErrors(['attendance' => 'Anda sudah melakukan Check-in hari ini.']);
-        }
-
         if (($policy?->require_gps_radius ?? true) && $office) {
             $distance = $this->calculateDistanceMeters(
                 $office->latitude,
@@ -122,6 +111,11 @@ class AttendanceController extends Controller
                     'location' => "Anda berada {$distance}m dari {$office->name} (batas radius {$office->radius_meters}m).",
                 ]);
             }
+        }
+
+        $photoPath = $this->storeAttendancePhoto($validated['photo_data'], 'in');
+        if (! $photoPath) {
+            return back()->withErrors(['photo' => 'Foto selfie kamera wajib diambil langsung sebelum Check-in.']);
         }
 
         $now = now();
@@ -156,24 +150,58 @@ class AttendanceController extends Controller
             'check_out_lat' => null,
             'check_out_lng' => null,
             'check_out_photo' => null,
+            'checkout_approval_status' => null,
+            'checkout_approved_by' => null,
+            'checkout_approved_at' => null,
+            'checkout_approval_note' => null,
             'work_duration_minutes' => null,
             'logbook_note' => null,
         ];
 
-        $isResubmit = (bool) $existing;
-        if ($existing) {
-            foreach ([$existing->check_in_photo, $existing->check_out_photo] as $oldPhoto) {
-                if ($oldPhoto) {
-                    Storage::disk('public')->delete($oldPhoto);
-                }
+        $result = DB::transaction(function () use ($user, $today, $payload): array {
+            User::whereKey($user->id)->lockForUpdate()->first();
+
+            $existing = Attendance::where('user_id', $user->id)
+                ->whereDate('date', $today)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing && $existing->approval_status !== 'rejected') {
+                return ['duplicate' => true, 'resubmit' => false];
             }
-            $existing->update($payload);
-        } else {
+
+            if ($existing) {
+                foreach ([$existing->check_in_photo, $existing->check_out_photo] as $oldPhoto) {
+                    if ($oldPhoto) {
+                        Storage::disk('public')->delete($oldPhoto);
+                    }
+                }
+                OvertimeRequest::where('attendance_id', $existing->id)
+                    ->where('status', 'pending')
+                    ->update([
+                        'status' => 'rejected',
+                        'review_note' => 'Dibatalkan otomatis karena check-in ulang.',
+                    ]);
+                $existing->update($payload);
+
+                return ['duplicate' => false, 'resubmit' => true];
+            }
+
             Attendance::create(array_merge([
                 'user_id' => $user->id,
                 'date' => $today->toDateString(),
             ], $payload));
+
+            return ['duplicate' => false, 'resubmit' => false];
+        });
+
+        if ($result['duplicate']) {
+            Storage::disk('public')->delete($photoPath);
+
+            return back()->withErrors(['attendance' => 'Anda sudah melakukan Check-in hari ini.']);
         }
+
+        $isResubmit = $result['resubmit'];
 
         $statusLabel = $status === 'on_time'
             ? 'Tepat Waktu'
@@ -279,32 +307,53 @@ class AttendanceController extends Controller
             ? min(540, (int) $effectiveRegularStart->diffInMinutes($regularEnd))
             : 0;
 
-        $attendance->update([
-            'check_out_at' => $now,
-            'check_out_lat' => $validated['latitude'],
-            'check_out_lng' => $validated['longitude'],
-            'check_out_photo' => $photoPath,
-            'work_duration_minutes' => $durationMinutes,
-            'logbook_note' => $validated['logbook_note'] ?? null,
-        ]);
+        $checkedOut = DB::transaction(function () use ($attendance, $user, $today, $now, $validated, $photoPath, $durationMinutes, $isOvertime, $effectiveOvertimeEnd, $overtimeStart, $overtimeMinutes): bool {
+            $lockedAtt = Attendance::whereKey($attendance->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAtt->check_out_at) {
+                return false;
+            }
 
-        if ($isOvertime && $effectiveOvertimeEnd) {
-            OvertimeRequest::create([
-                'user_id' => $user->id,
-                'attendance_id' => $attendance->id,
-                'date' => $today->toDateString(),
-                'start_time' => $overtimeStart->format('H:i:s'),
-                'end_time' => $effectiveOvertimeEnd->format('H:i:s'),
-                'overtime_minutes' => $overtimeMinutes,
-                'reason' => $validated['overtime_reason'],
-                'supervisor_name' => trim((string) ($validated['overtime_supervisor_name'] ?? '')) ?: null,
+            $lockedAtt->update([
                 'check_out_at' => $now,
                 'check_out_lat' => $validated['latitude'],
                 'check_out_lng' => $validated['longitude'],
                 'check_out_photo' => $photoPath,
-                'status' => 'pending',
+                'checkout_approval_status' => 'pending',
+                'checkout_approved_by' => null,
+                'checkout_approved_at' => null,
+                'checkout_approval_note' => null,
+                'work_duration_minutes' => $durationMinutes,
+                'logbook_note' => $validated['logbook_note'] ?? null,
             ]);
 
+            if ($isOvertime && $effectiveOvertimeEnd) {
+                OvertimeRequest::create([
+                    'user_id' => $user->id,
+                    'attendance_id' => $lockedAtt->id,
+                    'date' => $today->toDateString(),
+                    'start_time' => $overtimeStart->format('H:i:s'),
+                    'end_time' => $effectiveOvertimeEnd->format('H:i:s'),
+                    'overtime_minutes' => $overtimeMinutes,
+                    'reason' => $validated['overtime_reason'],
+                    'supervisor_name' => trim((string) ($validated['overtime_supervisor_name'] ?? '')) ?: null,
+                    'check_out_at' => $now,
+                    'check_out_lat' => $validated['latitude'],
+                    'check_out_lng' => $validated['longitude'],
+                    'check_out_photo' => $photoPath,
+                    'status' => 'pending',
+                ]);
+            }
+
+            return true;
+        });
+
+        if (! $checkedOut) {
+            Storage::disk('public')->delete($photoPath);
+
+            return back()->withErrors(['attendance' => 'Anda sudah melakukan Check-out hari ini.']);
+        }
+
+        if ($isOvertime && $effectiveOvertimeEnd) {
             $otHours = intdiv($overtimeMinutes, 60);
             $otMins = $overtimeMinutes % 60;
 
@@ -401,6 +450,10 @@ class AttendanceController extends Controller
         $user = $request->user();
         abort_if($overtimeRequest->user_id !== $user->id, 403);
 
+        if ($overtimeRequest->status === 'rejected') {
+            return back()->withErrors(['overtime' => 'Pengajuan lembur yang sudah ditolak tidak dapat diselesaikan.']);
+        }
+
         if (! $overtimeRequest->check_in_at) {
             return back()->withErrors(['overtime' => 'Lembur belum dimulai dengan foto & GPS.']);
         }
@@ -426,15 +479,29 @@ class AttendanceController extends Controller
         }
 
         $now = now();
-        $actualMinutes = max(1, (int) $overtimeRequest->check_in_at->diffInMinutes($now));
+        $actualMinutes = DB::transaction(function () use ($overtimeRequest, $validated, $photoPath, $now): ?int {
+            $locked = OvertimeRequest::whereKey($overtimeRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'rejected' || ! $locked->check_in_at || $locked->check_out_at) {
+                return null;
+            }
 
-        $overtimeRequest->update([
-            'check_out_at' => $now,
-            'check_out_lat' => $validated['latitude'],
-            'check_out_lng' => $validated['longitude'],
-            'check_out_photo' => $photoPath,
-            'overtime_minutes' => $actualMinutes,
-        ]);
+            $minutes = max(1, (int) $locked->check_in_at->diffInMinutes($now));
+            $locked->update([
+                'check_out_at' => $now,
+                'check_out_lat' => $validated['latitude'],
+                'check_out_lng' => $validated['longitude'],
+                'check_out_photo' => $photoPath,
+                'overtime_minutes' => $minutes,
+            ]);
+
+            return $minutes;
+        });
+
+        if ($actualMinutes === null) {
+            Storage::disk('public')->delete($photoPath);
+
+            return back()->withErrors(['overtime' => 'Lembur ini sudah diselesaikan atau ditolak.']);
+        }
 
         $hrs = intdiv($actualMinutes, 60);
         $mins = $actualMinutes % 60;

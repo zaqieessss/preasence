@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Notifications\PreasenceOtpResetNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -149,21 +151,39 @@ class AuthController extends Controller
             'otp' => ['required', 'digits:6'],
         ]);
 
+        $emailKey = strtolower(trim($validated['email']));
+        $attemptKey = 'otp_attempts:'.$emailKey;
+
         $record = DB::table('password_reset_tokens')
             ->where('email', $validated['email'])
             ->first();
 
-        if (! $record || ! $record->created_at || now()->diffInMinutes($record->created_at) > 10) {
+        if (! $record || ! $record->created_at || Carbon::parse($record->created_at)->addMinutes(10)->isPast()) {
             return response()->json([
                 'message' => 'Kode OTP sudah kedaluwarsa. Silakan minta ulang.',
             ], 422);
         }
 
         if (! Hash::check($validated['otp'], $record->token)) {
+            $attempts = Cache::increment($attemptKey);
+            if ($attempts === 1) {
+                Cache::put($attemptKey, 1, now()->addMinutes(15));
+            }
+            if ($attempts >= 5) {
+                DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+                Cache::forget($attemptKey);
+
+                return response()->json([
+                    'message' => 'Terlalu banyak percobaan OTP salah. Silakan minta kode OTP baru.',
+                ], 422);
+            }
+
             return response()->json([
                 'message' => 'Kode OTP tidak sesuai.',
             ], 422);
         }
+
+        Cache::forget($attemptKey);
 
         $resetToken = Str::random(40);
         DB::table('password_reset_tokens')
@@ -191,19 +211,27 @@ class AuthController extends Controller
             ->where('email', $validated['email'])
             ->first();
 
-        if (! $record || ! Hash::check($validated['reset_token'], $record->token)) {
+        if (
+            ! $record
+            || ! $record->created_at
+            || Carbon::parse($record->created_at)->addMinutes(15)->isPast()
+            || ! Hash::check($validated['reset_token'], $record->token)
+        ) {
             return response()->json([
                 'message' => 'Sesi reset password tidak valid atau sudah kedaluwarsa.',
             ], 422);
         }
 
-        $user = User::where('email', $validated['email'])
-            ->where('is_active', true)
-            ->firstOrFail();
-        $user->update(['password' => $validated['password']]);
-        $user->tokens()->delete();
+        DB::transaction(function () use ($validated): void {
+            $user = User::where('email', $validated['email'])
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $user->update(['password' => $validated['password']]);
+            $user->tokens()->delete();
 
-        DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+            DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+        });
 
         return response()->json([
             'message' => 'Password berhasil diperbarui. Silakan login kembali.',

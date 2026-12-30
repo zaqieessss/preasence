@@ -75,25 +75,31 @@ class FcmService
         $projectId = $creds['project_id'];
         $stringData = array_map(fn ($v) => (string) $v, $data);
 
-        $response = Http::withToken($accessToken)
-            ->timeout(10)
-            ->post("https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send", [
-                'message' => [
-                    'token' => $token,
-                    'notification' => [
-                        'title' => $title,
-                        'body' => $body,
-                    ],
-                    'data' => $stringData,
-                    'android' => [
-                        'priority' => 'high',
+        try {
+            $response = Http::withToken($accessToken)
+                ->timeout(10)
+                ->post("https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send", [
+                    'message' => [
+                        'token' => $token,
                         'notification' => [
-                            'channel_id' => 'preasence_reminders_v2',
-                            'sound' => 'default',
+                            'title' => $title,
+                            'body' => $body,
+                        ],
+                        'data' => $stringData,
+                        'android' => [
+                            'priority' => 'high',
+                            'notification' => [
+                                'channel_id' => 'preasence_reminders_v2',
+                                'sound' => 'default',
+                            ],
                         ],
                     ],
-                ],
-            ]);
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('FCM send exception', ['error' => $e->getMessage()]);
+
+            return false;
+        }
 
         if (! $response->successful()) {
             Log::warning('FCM send failed', [
@@ -129,14 +135,26 @@ class FcmService
 
             $jwt = $signingInput.'.'.$this->base64UrlEncode($signature);
 
-            $res = Http::asForm()
-                ->timeout(10)
-                ->post('https://oauth2.googleapis.com/token', [
-                    'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-                    'assertion' => $jwt,
-                ]);
+            try {
+                $res = Http::asForm()
+                    ->timeout(10)
+                    ->post('https://oauth2.googleapis.com/token', [
+                        'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+                        'assertion' => $jwt,
+                    ]);
+            } catch (\Throwable $e) {
+                Log::warning('FCM OAuth token request failed', ['error' => $e->getMessage()]);
 
-            return $res->successful() ? $res->json('access_token') : null;
+                return null;
+            }
+
+            if (! $res->successful()) {
+                Log::warning('FCM OAuth token error response', ['status' => $res->status()]);
+
+                return null;
+            }
+
+            return $res->json('access_token');
         });
     }
 

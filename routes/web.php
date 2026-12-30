@@ -49,25 +49,39 @@ Route::prefix('admin')
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('/live-sync', [DashboardController::class, 'liveSync'])->name('live-sync');
         Route::get('/attendances', [AttendanceController::class, 'index'])->name('attendances.index');
+        Route::post('/attendances/manual', [AttendanceController::class, 'storeManual'])->name('attendances.store-manual');
         Route::get('/attendances/{attendance}', [AttendanceController::class, 'show'])->name('attendances.show');
         Route::patch('/attendances/{attendance}/times', [AttendanceController::class, 'updateTimes'])->name('attendances.update-times');
 
         Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
         Route::post('/approvals/bulk', [ApprovalController::class, 'bulkReview'])->name('approvals.bulk');
         Route::post('/approvals/checkins/{attendance}', [ApprovalController::class, 'reviewCheckin'])->name('approvals.checkins.review');
+        Route::post('/approvals/checkouts/{attendance}', [ApprovalController::class, 'reviewCheckout'])->name('approvals.checkouts.review');
         Route::post('/approvals/leaves/{leaveRequest}', [ApprovalController::class, 'reviewLeave'])->name('approvals.leaves.review');
         Route::post('/approvals/corrections/{correction}', [ApprovalController::class, 'reviewCorrection'])->name('approvals.corrections.review');
         Route::post('/approvals/overtime/{overtimeRequest}', [ApprovalController::class, 'reviewOvertime'])->name('approvals.overtime.review');
         Route::patch('/overtimes/{overtimeRequest}/times', [ApprovalController::class, 'updateOvertimeTimes'])->name('overtimes.update-times');
 
-        Route::get('/users', [UserController::class, 'index'])->name('users.index');
-        Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
-        Route::post('/users', [UserController::class, 'store'])->name('users.store');
-        Route::get('/users/{user}', [UserController::class, 'show'])->name('users.show');
-        Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
-        Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
-        Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
-        Route::patch('/users/{user}/toggle', [UserController::class, 'toggleStatus'])->name('users.toggle');
+        Route::middleware('admin.only')->group(function () {
+            Route::get('/users', [UserController::class, 'index'])->name('users.index');
+            Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
+            Route::post('/users', [UserController::class, 'store'])->name('users.store');
+            Route::get('/users/{user}', [UserController::class, 'show'])->name('users.show');
+            Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+            Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+            Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+            Route::patch('/users/{user}/toggle', [UserController::class, 'toggleStatus'])->name('users.toggle');
+
+            Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+            Route::post('/notifications', [NotificationController::class, 'send'])->name('notifications.send');
+
+            Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+            Route::put('/settings/policies/{policy}', [SettingController::class, 'updatePolicy'])->name('settings.policies.update');
+            Route::put('/settings/locations/{location}', [SettingController::class, 'updateLocation'])->name('settings.locations.update');
+            Route::put('/settings/seasonal-theme', [SettingController::class, 'updateSeasonalTheme'])->name('settings.seasonal.update');
+            Route::post('/settings/holidays', [SettingController::class, 'storeHoliday'])->name('settings.holidays.store');
+            Route::delete('/settings/holidays/{holiday}', [SettingController::class, 'destroyHoliday'])->name('settings.holidays.destroy');
+        });
 
         Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/print', [ReportController::class, 'printPreview'])->name('reports.print');
@@ -77,16 +91,6 @@ Route::prefix('admin')
         Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
         Route::post('/calendar', [CalendarController::class, 'store'])->name('calendar.store');
         Route::delete('/calendar/{holiday}', [CalendarController::class, 'destroy'])->name('calendar.destroy');
-
-        Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
-        Route::post('/notifications', [NotificationController::class, 'send'])->name('notifications.send');
-
-        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
-        Route::put('/settings/policies/{policy}', [SettingController::class, 'updatePolicy'])->name('settings.policies.update');
-        Route::put('/settings/locations/{location}', [SettingController::class, 'updateLocation'])->name('settings.locations.update');
-        Route::put('/settings/seasonal-theme', [SettingController::class, 'updateSeasonalTheme'])->name('settings.seasonal.update');
-        Route::post('/settings/holidays', [SettingController::class, 'storeHoliday'])->name('settings.holidays.store');
-        Route::delete('/settings/holidays/{holiday}', [SettingController::class, 'destroyHoliday'])->name('settings.holidays.destroy');
     });
 
 Route::prefix('app')
